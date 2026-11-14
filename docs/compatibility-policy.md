@@ -70,6 +70,7 @@ two lists diverge.
 - `@osfactory/otel-hook/state`
 - `@osfactory/otel-hook/telemetry`
 - `@osfactory/otel-hook/diagnostics`
+- `@osfactory/otel-hook/semconv`
 - `@osfactory/otel-hook/integration`
 - `@osfactory/otel-hook/install`
 - `@osfactory/otel-hook/testing`

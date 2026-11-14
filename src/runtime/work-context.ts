@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { z } from "zod";
 
 import { ATTR_VCS_REPOSITORY_URL_FULL } from "../config/repository-key.js";
+import { ATTR_FACTORY_ATTEMPT_ID } from "../telemetry/attribute-names.js";
 import { isTargetedEvent, type CanonicalEvent } from "../model/events.js";
 import type { AttributionSource } from "../model/events.js";
 import type { EventId } from "../model/primitives.js";
@@ -44,7 +45,7 @@ export const WORK_CONTEXT_FILE_VERSION = 1 as const;
 export const MAX_WORK_CONTEXT_BYTES = 16 * 1024;
 
 /** The attribute whose presence makes a context *declare work*. */
-export const ATTR_FACTORY_ATTEMPT_ID = "factory.attempt.id";
+export { ATTR_FACTORY_ATTEMPT_ID };
 
 /**
  * Keys a worktree context may never set, beyond those session context refuses:

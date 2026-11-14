@@ -28,7 +28,10 @@ import {
   ATTR_OTELHOOK_TARGET_SOURCE,
   ATTR_OTELHOOK_TARGET_WORKSPACE_ID,
   ATTR_OTELHOOK_TARGET_WORKTREE_KIND,
+  ATTR_OTELHOOK_USAGE_PARTIAL,
   ATTR_VCS_REF_HEAD_NAME,
+} from "./attribute-names.js";
+import {
   exportIdentityAttributes,
   generationOwnerAttributes,
   profileAttributes,
@@ -41,7 +44,9 @@ import {
  * (`docs/session-context.md`, "Precedence"). Set on every span and log record by
  * `exportIdentityAttributes`.
  */
-export { ATTR_OTELHOOK_ATTRIBUTION_SOURCE } from "./export-identity.js";
+export { ATTR_OTELHOOK_ATTRIBUTION_SOURCE } from "./attribute-names.js";
+/** True when a generation's usage covers only part of it; see `generation.end.usagePartial`. */
+export { ATTR_OTELHOOK_USAGE_PARTIAL } from "./attribute-names.js";
 
 const SCOPE_NAME = "@osfactory/otel-hook";
 
@@ -55,8 +60,6 @@ const ATTR_OTELHOOK_SPAN_PAIRING = "otelhook.span.pairing";
 const ATTR_OTELHOOK_SPAN_ORPHAN = "otelhook.span.orphan";
 const ATTR_OTELHOOK_OUTCOME = "otelhook.outcome";
 const ATTR_OTELHOOK_RESET_DETECTED = "otelhook.usage.reset_detected";
-/** True when a generation's usage covers only part of it; see `generation.end.usagePartial`. */
-export const ATTR_OTELHOOK_USAGE_PARTIAL = "otelhook.usage.partial";
 const ATTR_OTELHOOK_TOOL_KIND = "otelhook.tool.kind";
 const ATTR_OTELHOOK_DELEGATION_DEPTH = "otelhook.delegation_depth";
 const ATTR_OTELHOOK_COMPACTION_TRIGGER = "otelhook.compaction.trigger";

@@ -7,6 +7,7 @@ import * as providers from "../src/providers/index.js";
 import * as testing from "../src/testing/index.js";
 import * as diagnostics from "../src/public/diagnostics.js";
 import * as lifecycle from "../src/public/lifecycle.js";
+import * as semconv from "../src/public/semconv.js";
 import * as state from "../src/public/state.js";
 import * as telemetry from "../src/public/telemetry.js";
 import * as install from "../src/install/index.js";
@@ -150,6 +151,33 @@ describe("public surface", () => {
     expect(typeof diagnostics.summarizeHealth).toBe("function");
     expect(typeof integration.createHookRuntime).toBe("function");
     expect(typeof install.planProviderRegistration).toBe("function");
+  });
+
+  it("publishes the record attribute names on a dependency-free subpath", () => {
+    expect(semconv.ATTR_OTELHOOK_WORKSPACE_ID).toBe("otelhook.workspace.id");
+    expect(semconv.ATTR_OTELHOOK_TARGET_WORKSPACE_ID).toBe("otelhook.target.workspace.id");
+    expect(semconv.ATTR_OTELHOOK_TARGET_SOURCE).toBe("otelhook.target.source");
+    expect(semconv.ATTR_OTELHOOK_TARGET_REPOSITORY_ID).toBe("otelhook.target.repository.id");
+    expect(semconv.ATTR_OTELHOOK_TARGET_WORKTREE_KIND).toBe("otelhook.target.worktree.kind");
+    expect(semconv.ATTR_VCS_REF_HEAD_NAME).toBe("vcs.ref.head.name");
+    expect(semconv.ATTR_VCS_REPOSITORY_URL_FULL).toBe("vcs.repository.url.full");
+    expect(semconv.ATTR_SESSION_ID).toBe("session.id");
+    expect(semconv.EXTERNAL_SESSION_KEY_ATTRIBUTES).toEqual(["session.id", "har.session_key"]);
+    expect(semconv.ATTR_OTELHOOK_ATTRIBUTION_SOURCE).toBe("otelhook.attribution.source");
+    expect(semconv.ATTR_FACTORY_ATTEMPT_ID).toBe("factory.attempt.id");
+    expect(semconv.ATTR_OTELHOOK_PROMPT_ID).toBe("otelhook.prompt.id");
+    expect(semconv.ATTR_OTELHOOK_SUBAGENT_TYPE).toBe("otelhook.subagent.type");
+    expect(semconv.ATTR_OTELHOOK_USAGE_PARTIAL).toBe("otelhook.usage.partial");
+    expect(semconv.METRIC_TOKEN_USAGE).toBe("gen_ai.client.token.usage");
+    expect(semconv.ATTR_GEN_AI_TOKEN_TYPE).toBe("gen_ai.token.type");
+    // One binding: the semconv entry, the root and the modules that write the
+    // attributes all name the same constant, so they cannot drift apart.
+    expect(library.ATTR_OTELHOOK_TARGET_REPOSITORY_ID).toBe(semconv.ATTR_OTELHOOK_TARGET_REPOSITORY_ID);
+    expect(config.ATTR_VCS_REPOSITORY_URL_FULL).toBe(semconv.ATTR_VCS_REPOSITORY_URL_FULL);
+    expect(library.ATTR_FACTORY_ATTEMPT_ID).toBe(semconv.ATTR_FACTORY_ATTEMPT_ID);
+    for (const name of ["METRIC_TOKEN_USAGE", "METRIC_OPERATION_DURATION", "METRIC_SESSIONS", "METRIC_TOOL_CALLS", "METRIC_COST_USAGE"] as const) {
+      expect(telemetry[name], name).toBe(semconv[name]);
+    }
   });
 
   it("versions the canonical log mapping and freezes its signal vocabulary", () => {

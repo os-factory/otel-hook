@@ -3,6 +3,15 @@ import type { Resource } from "@opentelemetry/resources";
 
 import type { CanonicalEvent, GenerationEndEvent } from "../model/events.js";
 import type { CanonicalUsage } from "../model/usage.js";
+import {
+  ATTR_GEN_AI_PROVIDER_NAME,
+  ATTR_GEN_AI_TOKEN_TYPE,
+  METRIC_COST_USAGE,
+  METRIC_OPERATION_DURATION,
+  METRIC_SESSIONS,
+  METRIC_TOKEN_USAGE,
+  METRIC_TOOL_CALLS,
+} from "./attribute-names.js";
 import { resolveExportedSessionId } from "./export-identity.js";
 
 /**
@@ -44,11 +53,13 @@ export const OPERATION_DURATION_BUCKETS: readonly number[] = Object.freeze([
   0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92,
 ]);
 
-export const METRIC_TOKEN_USAGE = "gen_ai.client.token.usage";
-export const METRIC_OPERATION_DURATION = "gen_ai.client.operation.duration";
-export const METRIC_SESSIONS = "otelhook.sessions";
-export const METRIC_TOOL_CALLS = "otelhook.tool.calls";
-export const METRIC_COST_USAGE = "otelhook.cost.usage";
+export {
+  METRIC_COST_USAGE,
+  METRIC_OPERATION_DURATION,
+  METRIC_SESSIONS,
+  METRIC_TOKEN_USAGE,
+  METRIC_TOOL_CALLS,
+};
 
 export type MetricInstrumentName =
   | typeof METRIC_TOKEN_USAGE
@@ -111,8 +122,7 @@ export const METRIC_INSTRUMENTS: Readonly<Record<MetricInstrumentName, MetricIns
 export const isMetricInstrumentName = (value: unknown): value is MetricInstrumentName =>
   typeof value === "string" && Object.hasOwn(METRIC_INSTRUMENTS, value);
 
-export const ATTR_GEN_AI_TOKEN_TYPE = "gen_ai.token.type";
-export const ATTR_GEN_AI_PROVIDER_NAME = "gen_ai.provider.name";
+export { ATTR_GEN_AI_PROVIDER_NAME, ATTR_GEN_AI_TOKEN_TYPE };
 const ATTR_GEN_AI_OPERATION_NAME = "gen_ai.operation.name";
 const ATTR_GEN_AI_REQUEST_MODEL = "gen_ai.request.model";
 const ATTR_GEN_AI_RESPONSE_MODEL = "gen_ai.response.model";
