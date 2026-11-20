@@ -162,7 +162,7 @@ describe("otlp-receiver: writes every OTLP request to disk", () => {
     }
     const summary = JSON.parse(await readFile(path.join(captureDir, "summary.json"), "utf8")) as Record<string, unknown>;
     expect(summary).toMatchObject({ requests: 3, emptyRequests: [1], bySignal: { traces: { requests: 2, empty: 1, spans: 1 } } });
-  }, 30_000);
+  });
 
   it("classifies /v1/metrics and decodes both encodings into one data point per entry", async () => {
     const { receiver, captureDir } = await withReceiver(["--fail-first", "1", "--fail-signal", "metrics"]);
@@ -206,7 +206,7 @@ describe("otlp-receiver: writes every OTLP request to disk", () => {
 
     const summary = JSON.parse(await readFile(path.join(captureDir, "summary.json"), "utf8")) as Record<string, unknown>;
     expect(summary).toMatchObject({ bySignal: { metrics: { requests: 3, empty: 0, metrics: points.length * 3 } } });
-  }, 30_000);
+  });
 
   it("limits injected failures to one signal when asked", async () => {
     const { receiver } = await withReceiver(["--fail-first", "1", "--fail-signal", "logs"]);
@@ -216,5 +216,5 @@ describe("otlp-receiver: writes every OTLP request to disk", () => {
     expect((await post(receiver.logsUrl)).status).toBe(503);
     expect((await post(receiver.logsUrl)).status).toBe(200);
     await receiver.stop();
-  }, 30_000);
+  });
 });

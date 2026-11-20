@@ -173,7 +173,7 @@ describe("check-evidence: the passing synthetic capture", () => {
     expect(result?.summary.emptyRequests).toEqual([1]);
     expect(result?.summary.rejectedRequests).toEqual([3]);
     expect(result?.summary.launcherSessionIds).toEqual(["har-synthetic-session-0001"]);
-  }, 30_000);
+  });
 
   it("renders a markdown snippet with one line per matrix row", async () => {
     const { code, stdout } = await runChecker([PASSING_CAPTURE, ...PASSING_ARGS, "--markdown"]);
@@ -184,7 +184,7 @@ describe("check-evidence: the passing synthetic capture", () => {
     expect(stdout).toContain("| Session span with the launcher's `session.id` | `session-span` | PASS |");
     expect(stdout).toContain("| Trace ↔ Factory Commits proof correlation | `trace-proof` | manual |");
     expect(stdout).toContain("empty bodies: #1");
-  }, 30_000);
+  });
 
   it("writes the JSON and markdown files when asked", async () => {
     const temp = await makeTempDir("otel-hook-evidence-out-");
@@ -197,7 +197,7 @@ describe("check-evidence: the passing synthetic capture", () => {
     expect(code).toBe(0);
     expect((JSON.parse(await readFile(jsonOut, "utf8")) as { ok: boolean }).ok).toBe(true);
     expect(await readFile(markdownOut, "utf8")).toContain("#### Receiver capture");
-  }, 30_000);
+  });
 
   it("compares a second destination's capture", async () => {
     const same = await runChecker([PASSING_CAPTURE, PASSING_CAPTURE, ...PASSING_ARGS]);
@@ -208,7 +208,7 @@ describe("check-evidence: the passing synthetic capture", () => {
     const differs = await runChecker([PASSING_CAPTURE, second, ...PASSING_ARGS]);
     expect(differs.code).toBe(1);
     expect(statusOf(differs.result, "multi-destination")).toBe("fail");
-  }, 30_000);
+  });
 });
 
 describe("check-evidence: one edit away from passing", () => {
@@ -217,7 +217,7 @@ describe("check-evidence: one edit away from passing", () => {
 
     expect(code).toBe(1);
     expect(statusOf(result, "session-span")).toBe("fail");
-  }, 30_000);
+  });
 
   it("fails the session row when no session span was delivered", async () => {
     const capture = await mutableCopy();
@@ -226,7 +226,7 @@ describe("check-evidence: one edit away from passing", () => {
     const { result } = await runChecker([capture, ...PASSING_ARGS]);
 
     expect(statusOf(result, "session-span")).toBe("fail");
-  }, 30_000);
+  });
 
   it("fails the profile row when a required profile attribute is missing", async () => {
     const capture = await mutableCopy();
@@ -239,21 +239,21 @@ describe("check-evidence: one edit away from passing", () => {
 
     expect(statusOf(result, "profile-attributes")).toBe("fail");
     expect(detailsOf(result, "profile-attributes")).toContain("`factory.work_unit.id` missing on 4/9 records");
-  }, 30_000);
+  });
 
   it("fails the tool row when an expected tool has no span", async () => {
     const { result } = await runChecker([PASSING_CAPTURE, ...PASSING_ARGS, "--expect-tool", "Bash"]);
 
     expect(statusOf(result, "tool-spans")).toBe("fail");
     expect(detailsOf(result, "tool-spans")).toContain("`Bash`");
-  }, 30_000);
+  });
 
   it("fails the usage row when summed deltas disagree with the agent's own totals", async () => {
     const { result } = await runChecker([PASSING_CAPTURE, ...PASSING_ARGS.slice(0, -1), "input=220,output=32"]);
 
     expect(statusOf(result, "token-usage")).toBe("fail");
     expect(detailsOf(result, "token-usage")).toContain("exported input tokens 200 ≠ expected 220");
-  }, 30_000);
+  });
 
   it("counts a session's running totals once rather than summing them", async () => {
     const capture = await mutableCopy();
@@ -269,7 +269,7 @@ describe("check-evidence: one edit away from passing", () => {
 
     expect(statusOf(result, "token-usage")).toBe("pass");
     expect(detailsOf(result, "token-usage")).toContain("generation spans: 0 delta, 1 cumulative");
-  }, 30_000);
+  });
 
   it("fails the usage row when usage has no temporality", async () => {
     const capture = await mutableCopy();
@@ -282,7 +282,7 @@ describe("check-evidence: one edit away from passing", () => {
     const { result } = await runChecker([capture, ...PASSING_ARGS]);
 
     expect(statusOf(result, "token-usage")).toBe("fail");
-  }, 30_000);
+  });
 
   it("fails the usage row when a cumulative total goes down", async () => {
     const capture = await mutableCopy();
@@ -303,7 +303,7 @@ describe("check-evidence: one edit away from passing", () => {
 
     expect(statusOf(result, "token-usage")).toBe("fail");
     expect(detailsOf(result, "token-usage")).toContain("cumulative input went down (200 → 150)");
-  }, 30_000);
+  });
 
   it("fails the logs row when no log record was delivered", async () => {
     const capture = await mutableCopy();
@@ -313,7 +313,7 @@ describe("check-evidence: one edit away from passing", () => {
     const { result } = await runChecker([capture, ...PASSING_ARGS]);
 
     expect(statusOf(result, "logs-signal")).toBe("fail");
-  }, 30_000);
+  });
 
   it("fails spool replay when a rejected batch never arrives later", async () => {
     const capture = await mutableCopy();
@@ -322,7 +322,7 @@ describe("check-evidence: one edit away from passing", () => {
     const { result } = await runChecker([capture, ...PASSING_ARGS]);
 
     expect(statusOf(result, "spool-replay")).toBe("fail");
-  }, 30_000);
+  });
 
   it("fails privacy on factory.local.*, local paths and account identity, without echoing them", async () => {
     const capture = await mutableCopy();
@@ -350,7 +350,7 @@ describe("check-evidence: one edit away from passing", () => {
     expect(stdout).not.toContain(localPath);
     expect(stdout).not.toContain("synthetic-person");
     expect(stdout).not.toContain(email);
-  }, 30_000);
+  });
 
   it("fails privacy on credentials in a repository URL", async () => {
     const capture = await mutableCopy();
@@ -362,7 +362,7 @@ describe("check-evidence: one edit away from passing", () => {
 
     expect(statusOf(result, "privacy")).toBe("fail");
     expect(detailsOf(result, "privacy")).toContain("URL with embedded credentials");
-  }, 30_000);
+  });
 
   it("fails privacy on a caller-supplied forbidden value, naming it only by position", async () => {
     const { code, stdout, result } = await runChecker([PASSING_CAPTURE, ...PASSING_ARGS, "--forbid", "proof/synthetic"]);
@@ -370,14 +370,14 @@ describe("check-evidence: one edit away from passing", () => {
     expect(code).toBe(1);
     expect(detailsOf(result, "privacy")).toContain("forbidden value #1 (15 chars)");
     expect(stdout).not.toContain("proof/synthetic");
-  }, 30_000);
+  });
 
   it("rejects a malformed --expect-usage as a usage error", async () => {
     const { code, stderr } = await runChecker([PASSING_CAPTURE, "--expect-usage", "inputs=1"]);
 
     expect(code).toBe(2);
     expect(stderr).toContain("--expect-usage");
-  }, 30_000);
+  });
 });
 
 describe("check-evidence: metrics", () => {
@@ -391,7 +391,7 @@ describe("check-evidence: metrics", () => {
     expect(details).toContain("identical point(s) re-sent (spool replay or retry), counted once");
     expect(details).toContain("token usage totals: input=200, output=8, cache_read=80, cache_creation=0");
     expect(details).toContain("16/16 metric points carry `session.id`=`har-synthetic-session-0001`");
-  }, 30_000);
+  });
 
   it("decodes protobuf metrics and takes each cumulative series' last running total", async () => {
     const capture = await metricsCapture([
@@ -405,7 +405,7 @@ describe("check-evidence: metrics", () => {
     expect({ status: statusOf(result, "metrics"), details: detailsOf(result, "metrics") }).toMatchObject({ status: "pass" });
     expect(detailsOf(result, "metrics")).toContain("token usage totals: input=200, output=8, cache_read=80, cache_creation=0");
     expect(detailsOf(result, "metrics")).toContain("tool call series: `shell`");
-  }, 30_000);
+  });
 
   it("sums OTLP/JSON delta points once per point identity", async () => {
     const second = passingMetricPoints("delta", SYNTHETIC_START + 5, { input: 80, output: 3, cache_read: 30, cache_creation: 0 });
@@ -419,7 +419,7 @@ describe("check-evidence: metrics", () => {
     expect({ status: statusOf(result, "metrics"), details: detailsOf(result, "metrics") }).toMatchObject({ status: "pass" });
     expect(detailsOf(result, "metrics")).toContain("token usage totals: input=200, output=8, cache_read=80, cache_creation=0");
     expect(detailsOf(result, "metrics")).toContain("delta");
-  }, 30_000);
+  });
 
   it("fails when a cumulative series goes down", async () => {
     const capture = await metricsCapture([
@@ -432,7 +432,7 @@ describe("check-evidence: metrics", () => {
     expect(code).toBe(1);
     expect(statusOf(result, "metrics")).toBe("fail");
     expect(detailsOf(result, "metrics")).toContain("cumulative `gen_ai.client.token.usage` sum went down (200 → 150)");
-  }, 30_000);
+  });
 
   it("allows a reset with a newer start time and adds the runs up", async () => {
     const capture = await metricsCapture([
@@ -447,21 +447,21 @@ describe("check-evidence: metrics", () => {
 
     expect({ status: statusOf(result, "metrics"), details: detailsOf(result, "metrics") }).toMatchObject({ status: "pass" });
     expect(detailsOf(result, "metrics")).toContain("cumulative reset(s): a series restarted with a newer start time");
-  }, 30_000);
+  });
 
   it("fails when the token totals disagree with the agent's own report", async () => {
     const { result } = await runChecker([PASSING_CAPTURE, ...PASSING_ARGS.slice(0, -1), "input=220,output=8,cache_read=80"]);
 
     expect(statusOf(result, "metrics")).toBe("fail");
     expect(detailsOf(result, "metrics")).toContain("metric input tokens 200 ≠ expected 220");
-  }, 30_000);
+  });
 
   it("fails when an expected tool has no tool call series", async () => {
     const { result } = await runChecker([PASSING_CAPTURE, ...PASSING_ARGS, "--expect-tool", "Bash"]);
 
     expect(statusOf(result, "metrics")).toBe("fail");
     expect(detailsOf(result, "metrics")).toContain("expected tool(s) without an `otelhook.tool.calls` series: `Bash`");
-  }, 30_000);
+  });
 
   it("fails when a metric does not match its contract", async () => {
     const capture = await metricsCapture([
@@ -474,7 +474,7 @@ describe("check-evidence: metrics", () => {
 
     expect(statusOf(result, "metrics")).toBe("fail");
     expect(detailsOf(result, "metrics")).toContain("`otelhook.sessions` is a gauge, expected a sum");
-  }, 30_000);
+  });
 
   it("is skipped without metrics, unless metrics are expected", async () => {
     const capture = await mutableCopy();
@@ -490,7 +490,7 @@ describe("check-evidence: metrics", () => {
 
     const named = await runChecker([capture, ...PASSING_ARGS, "--expect-metric", "otelhook.tool.calls"]);
     expect(statusOf(named.result, "metrics")).toBe("fail");
-  }, 30_000);
+  });
 
   it("replaces the required metric list with --expect-metric", async () => {
     const extra = await runChecker([PASSING_CAPTURE, ...PASSING_ARGS, "--expect-metric", "otelhook.cost.usage"]);
@@ -502,7 +502,7 @@ describe("check-evidence: metrics", () => {
     ]);
     const narrowed = await runChecker([capture, "--expect-metric", "gen_ai.client.token.usage"]);
     expect({ status: statusOf(narrowed.result, "metrics"), details: detailsOf(narrowed.result, "metrics") }).toMatchObject({ status: "pass" });
-  }, 30_000);
+  });
 
   it("fails privacy on account identity in metric attributes, without echoing it", async () => {
     const capture = await mutableCopy();
@@ -527,7 +527,7 @@ describe("check-evidence: metrics", () => {
     expect(details).toContain("account-identity key `organization.id` exported (resource) in request #8");
     expect(details).toContain("email-shaped value in request #8");
     expect(stdout).not.toContain(email);
-  }, 30_000);
+  });
 
   it("compares metric points across destinations", async () => {
     const second = await mutableCopy();
@@ -537,7 +537,7 @@ describe("check-evidence: metrics", () => {
 
     expect(statusOf(result, "multi-destination")).toBe("fail");
     expect(detailsOf(result, "multi-destination")).toContain("metric points differ: 2 only in the first, 0 only in");
-  }, 30_000);
+  });
 
   it("accepts a later running total as the replay of a rejected metrics request", async () => {
     const capture = await mutableCopy();
@@ -554,5 +554,5 @@ describe("check-evidence: metrics", () => {
     await rm(path.join(capture, "0009-metrics.json"));
     const lost = await runChecker([capture, ...PASSING_ARGS]);
     expect(statusOf(lost.result, "spool-replay")).toBe("fail");
-  }, 30_000);
+  });
 });
