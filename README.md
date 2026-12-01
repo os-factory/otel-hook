@@ -908,7 +908,11 @@ export OTEL_RESOURCE_ATTRIBUTES="session.id=run-2041,factory.work_unit.id=wu-42,
 Claude Code's `Stop` hook names no model and carries no tokens. Out of the box,
 each generation span carries the session's model, which `SessionStart` reports
 and the state store remembers (so `--state-dir`, or the default durable store,
-matters).
+matters). The same store remembers when each turn's prompt was submitted, so a
+turn's generation span starts at `UserPromptSubmit` and ends at `Stop`, covering
+the whole turn, tool calls included. A turn with no recorded prompt (the session
+began before the hook was installed) and a stop a `Stop` hook continued still
+start at `Stop`.
 
 For the exact per-turn model and the turn's summed token usage, turn on the
 opt-in setting. otel-hook then reads the session transcript the payload names,

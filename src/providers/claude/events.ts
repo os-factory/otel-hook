@@ -145,6 +145,24 @@ export const parseClaudeCode = (
     return applied.usage === undefined || partial === undefined ? applied : { ...applied, usagePartial: partial };
   };
 
+  /**
+   * Where a turn's generation starts (issue #80). Claude Code reports no start
+   * edge: `Stop` / `StopFailure` fire once the turn is over, and a generation
+   * built from that callback alone would open a millisecond before it closes.
+   * The turn began at its prompt, which the core remembers and hands in, so the
+   * generation starts there. Not for a hook-continued stop (`stop_hook_active`):
+   * that continuation began when the previous stop was blocked, not at the
+   * prompt, and starting it there would overlap the generation it continues.
+   * Not when the recorded start is in the future either — a clock skew between
+   * hook processes must not make a span end before it starts.
+   */
+  const turnStartFor = (stopHookActive: boolean | undefined): { readonly occurredAt?: number } =>
+    input.turnStartMillis !== undefined &&
+    stopHookActive !== true &&
+    input.turnStartMillis <= context.clock.now()
+      ? { occurredAt: input.turnStartMillis }
+      : {};
+
   switch (payload.hook_event_name) {
     case "SessionStart":
       factory.build({
@@ -326,7 +344,7 @@ export const parseClaudeCode = (
       ]);
       const assistantText = extractClaudeAssistantText(normalizedPayload);
       const models = generationModels(payload.model, input.sessionModel);
-      factory.build({ type: "generation.start", generationId, model: models.request });
+      factory.build({ type: "generation.start", generationId, model: models.request, ...turnStartFor(payload.stop_hook_active) });
       factory.build({
         type: "generation.end",
         generationId,
@@ -357,7 +375,7 @@ export const parseClaudeCode = (
       ]);
       const assistantText = extractClaudeAssistantText(normalizedPayload);
       const models = generationModels(payload.model, input.sessionModel);
-      factory.build({ type: "generation.start", generationId, model: models.request });
+      factory.build({ type: "generation.start", generationId, model: models.request, ...turnStartFor(undefined) });
       factory.build({
         type: "generation.end",
         generationId,
