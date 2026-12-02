@@ -1,3 +1,10 @@
+## [0.14.2](https://github.com/os-factory/otel-hook/compare/v0.14.1...v0.14.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **claude:** start a turn's generation span at its prompt, not at Stop ([#80](https://github.com/os-factory/otel-hook/issues/80)) ([#81](https://github.com/os-factory/otel-hook/issues/81)) ([765f7a3](https://github.com/os-factory/otel-hook/commit/765f7a3d6bfe48f8c902d4847a002ab8f02810e9))
+
 ## [0.14.1](https://github.com/os-factory/otel-hook/compare/v0.14.0...v0.14.1) (2026-11-26)
 
 
