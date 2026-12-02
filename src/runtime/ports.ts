@@ -171,6 +171,24 @@ export interface StateStore {
   keys(prefix: string): Promise<readonly string[]>;
 }
 
+/**
+ * When each session's current turn began: its last `prompt.submitted` (issue #80).
+ *
+ * The core records a turn start for every committed prompt, whatever destinations
+ * are configured, and hands the session's last one to its adapter, so a provider
+ * whose generation is the whole turn (Claude Code's `Stop`) can start the
+ * generation there instead of at the callback that ended it.
+ *
+ * `recordTurnStart` must never move a session's start backwards (a redelivered
+ * prompt must not reopen an older turn) and may take the session lock, so the
+ * core never calls it from inside its own critical section.
+ * `createMetricSeriesStore` implements it.
+ */
+export interface TurnStartLedger {
+  recordTurnStart(sessionId: string, startMillis: number): Promise<void>;
+  readTurnStart(sessionId: string): Promise<number | undefined>;
+}
+
 export type TelemetryEmitResult = {
   readonly accepted: number;
   readonly rejected: number;

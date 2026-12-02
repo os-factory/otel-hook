@@ -61,6 +61,7 @@ import type {
   SessionContextReader,
   StateStore,
   TelemetrySink,
+  TurnStartLedger,
   WorktreeLocator,
 } from "./ports.js";
 import type { TargetHint } from "../model/target.js";
@@ -291,6 +292,13 @@ export type OtelHookDependencies = {
    * scopes; off, nothing extra is read.
    */
   readonly routeByWorkspaceRepository?: boolean;
+  /**
+   * Remembers when each session's turn began (issue #80): every committed
+   * `prompt.submitted` is recorded, and the session's last one is handed to the
+   * adapter as `turnStartMillis`. Absent means none: adapters fall back to
+   * timing a turn's generation from the callback that ended it.
+   */
+  readonly turnStarts?: TurnStartLedger;
 };
 
 const MAX_ERROR_EVENTS = 8;
@@ -611,6 +619,59 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
         errorInfoFromThrown(thrown, { code: "state-store-failure", phase: "state", occurredAt: clock.now() }),
       );
       return undefined;
+    }
+  };
+
+  /**
+   * When this session's current turn began, or `undefined` (issue #80).
+   *
+   * Fails open like {@link readSessionModel}: an unreadable ledger costs the
+   * turn's start time, and the adapter times the generation as before.
+   */
+  const readTurnStart = async (
+    sessionId: string,
+    diagnostics: OtelHookErrorInfo[],
+  ): Promise<number | undefined> => {
+    if (deps.turnStarts === undefined) {
+      return undefined;
+    }
+    try {
+      return await deps.turnStarts.readTurnStart(sessionId);
+    } catch (thrown) {
+      diagnostics.push(
+        errorInfoFromThrown(thrown, { code: "state-store-failure", phase: "state", occurredAt: clock.now() }),
+      );
+      return undefined;
+    }
+  };
+
+  /**
+   * Remember each prompt of the batch as its session's turn start (issue #80).
+   *
+   * Runs for every committed batch, whatever destinations are configured — the
+   * turn start is what a later `Stop` callback's generation span starts at, not
+   * only a metric input. Called outside the session lock, which the ledger may
+   * take itself. A redelivered prompt is recorded too: the ledger never moves a
+   * start backwards, and a first attempt that died before recording is repaired.
+   */
+  const recordTurnStarts = async (
+    events: readonly CanonicalEvent[],
+    diagnostics: OtelHookErrorInfo[],
+  ): Promise<void> => {
+    if (deps.turnStarts === undefined) {
+      return;
+    }
+    for (const event of events) {
+      if (event.type !== "prompt.submitted") {
+        continue;
+      }
+      try {
+        await deps.turnStarts.recordTurnStart(event.sessionId, event.occurredAt);
+      } catch (thrown) {
+        diagnostics.push(
+          errorInfoFromThrown(thrown, { code: "state-store-failure", phase: "state", occurredAt: clock.now() }),
+        );
+      }
     }
   };
 
@@ -1042,6 +1103,7 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
       const prepare = async (): Promise<Prepared> => {
       const sequenceBase = await readSequenceBase(identity.sessionId, diagnostics);
       const sessionModel = await readSessionModel(identity.sessionId, diagnostics);
+      const turnStartMillis = await readTurnStart(identity.sessionId, diagnostics);
       const payload = suppress
         ? detectionInput.payload
         : await enrichPayload(detectionInput.payload, detection.providerId, identity.sessionId, diagnostics);
@@ -1056,6 +1118,7 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
             identity,
             sequenceBase,
             ...(sessionModel === undefined ? {} : { sessionModel }),
+            ...(turnStartMillis === undefined ? {} : { turnStartMillis }),
           },
           providerContext,
         );
@@ -1274,6 +1337,8 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
       }
       const { dropped } = prepared;
       let batch = prepared.batch;
+
+      await recordTurnStarts(batch, diagnostics);
 
       // Outside the session lock on purpose: this is filesystem I/O, bounded by
       // its own budget, and must not lengthen the critical section peers wait on.

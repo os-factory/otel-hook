@@ -639,8 +639,12 @@ export const createHookRuntime = (options: HookRuntimeOptions): HookRuntime => {
 
   const sink = createDestinationFanout(exportDestinations.destinations, { correlate });
 
+  // Also the core's turn-start ledger (issue #80): one record per session, swept
+  // with the metric series, read both for generation spans and for durations.
+  const metricSeries = createMetricSeriesStore({ stateStore, clock });
   const hookDeps = {
     stateStore,
+    turnStarts: metricSeries,
     config: options.config,
     registry: options.registry,
     clock,
@@ -687,7 +691,6 @@ export const createHookRuntime = (options: HookRuntimeOptions): HookRuntime => {
 
   const deduplicator = createCallbackDeduplicator({ stateStore, clock });
   const usageAccumulator = createUsageAccumulator({ stateStore, clock });
-  const metricSeries = createMetricSeriesStore({ stateStore, clock });
   const metricsPolicy = effectiveMetricsPolicy(options.config.exporter);
   const metricDestinations = exportDestinations.destinations.filter(
     (destination) => destination.metrics.enabled,
@@ -781,11 +784,8 @@ export const createHookRuntime = (options: HookRuntimeOptions): HookRuntime => {
       return undefined;
     }
     try {
-      for (const event of ingest.events) {
-        if (event.type === "prompt.submitted") {
-          await metricSeries.recordTurnStart(event.sessionId, event.occurredAt);
-        }
-      }
+      // Turn starts were recorded by the core for every committed prompt, whatever
+      // destinations are configured (issue #80); here they are only read.
       const generationStarts = await generationStartsFor(ingest.events);
       const turnStarts = new Map<string, number | undefined>();
       for (const event of ingest.events) {

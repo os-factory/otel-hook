@@ -245,6 +245,18 @@ export type ProviderParseInput = ProviderDetectionInput & {
    * their own model can ignore it.
    */
   readonly sessionModel?: ModelDescriptor;
+  /**
+   * When this session's current turn began: the last `prompt.submitted` the core
+   * recorded, in epoch milliseconds (issue #80).
+   *
+   * Read by the core and handed in for the same reason as {@link sessionModel}.
+   * Absent when no prompt of this session was recorded (the session began before
+   * the hook was installed, no turn-start ledger is configured, or the store is
+   * unreadable). An adapter that builds a turn's whole generation from the
+   * callback that ends it (Claude Code's `Stop`) starts the generation here;
+   * one whose callbacks carry their own start ignores it.
+   */
+  readonly turnStartMillis?: number;
 };
 
 export type ProviderParseResult =
