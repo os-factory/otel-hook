@@ -33,7 +33,6 @@ jobs:
     env:
       AGENT_LAB_KEEP: "1"
       AGENT_LAB_REQUIRE: "1"
-      TMPDIR: ${{ runner.temp }}/agent-lab
       CLAUDE_CODE_SPEC: ${{ inputs.claude-code || 'latest' }}
     steps:
       - name: Checkout
@@ -52,7 +51,9 @@ jobs:
           npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_SPEC}"
           claude --version
       - name: Run the Claude Code lab (mocked model, no network calls to a model)
+        # The lab directory goes under the runner's temp dir, for the artifact.
         run: |
+          export TMPDIR="$RUNNER_TEMP/agent-lab"
           mkdir -p "$TMPDIR"
           npm run lab:claude
       - name: Keep the lab directory
