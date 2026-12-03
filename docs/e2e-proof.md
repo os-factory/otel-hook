@@ -239,8 +239,9 @@ Claude Code's hooks carry no token counter, so its `token-usage` cell can pass o
 with `--claude-transcript-usage` (or `OTEL_HOOK_CLAUDE_TRANSCRIPT_USAGE=1`) on the
 hook command, or a harness that attaches usage itself
 ([finding 8](claude-code-usage-contract.md#finding-8-the-model-is-on-sessionstart-and-in-the-transcript-never-on-stop)).
-With the setting, generation spans carry each turn's summed main-thread requests;
-any span with `otelhook.usage.partial=true` holds one request only, so compare
+With the setting, each main-thread request is a generation span of its own, and
+the turn's generation carries no tokens, so the spans add up to the turn; any span
+with `otelhook.usage.partial=true` is the turn's last request only, so compare
 `--expect-usage` against a run where none is partial.
 
 ### What each check asserts

@@ -4,6 +4,7 @@ import path from "node:path";
 
 import type { PayloadEnricher, PayloadEnrichment, ReadCursor } from "../../runtime/ports.js";
 import { CLAUDE_CODE_PROVIDER_ID } from "./detect.js";
+import { sumClaudeUsage, toUsageRequestPayload, type ClaudeTranscriptRequest } from "./requests.js";
 import type { ClaudeUsage } from "./schema.js";
 import { coerceClaudeUsage } from "./usage.js";
 
@@ -113,35 +114,31 @@ const isRecordOfAgent = (record: Record<string, unknown>, agentId: string): bool
 
 type AssistantRecord = { readonly id?: string; readonly model?: string; readonly usage?: ClaudeUsage };
 
+/** Record types whose timestamp marks a step of the conversation thread. */
+const THREAD_RECORD_TYPES: ReadonlySet<unknown> = new Set(["user", "assistant", "system"]);
+
+/** Earliest timestamp taken as real: anything before is a corrupt field, not a time. */
+const MIN_PLAUSIBLE_MILLIS = Date.UTC(2020, 0, 1);
+
+const timestampOf = (record: Record<string, unknown>): number | undefined => {
+  if (typeof record.timestamp !== "string" || record.timestamp.length > 64) {
+    return undefined;
+  }
+  const millis = Date.parse(record.timestamp);
+  return Number.isFinite(millis) && millis >= MIN_PLAUSIBLE_MILLIS ? millis : undefined;
+};
+
 /**
- * The request id, model and usage of one transcript line, or `undefined` when
- * it is not a usable assistant record of the thread being read.
- *
- * Without `agentId` that thread is the main one: sidechain records are a
- * subagent's conversation, and the parent's `Stop` is not about them. With
- * `agentId` it is that subagent's, read from its own transcript
- * (`agent_transcript_path`), where every record is a sidechain record; a record
- * naming another agent is skipped.
+ * Whether a record belongs to the thread being read. Without `agentId` that
+ * thread is the main one: sidechain records are a subagent's conversation, and
+ * the parent's `Stop` is not about them. With `agentId` it is that subagent's,
+ * read from its own transcript (`agent_transcript_path`), where every record is
+ * a sidechain record; a record naming another agent is skipped.
  */
-const assistantRecordOf = (line: string, agentId?: string): AssistantRecord | undefined => {
-  // Cheap pre-filter: most lines are user, tool-result, or summary records, and
-  // parsing every one of them would spend the budget on records never used.
-  if (!line.includes('"assistant"')) {
-    return undefined;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(line);
-  } catch {
-    return undefined;
-  }
-  const record = asRecord(parsed);
-  if (record === undefined || record.type !== "assistant") {
-    return undefined;
-  }
-  if (agentId === undefined ? record.isSidechain === true : !isRecordOfAgent(record, agentId)) {
-    return undefined;
-  }
+const isOfThread = (record: Record<string, unknown>, agentId: string | undefined): boolean =>
+  agentId === undefined ? record.isSidechain !== true : isRecordOfAgent(record, agentId);
+
+const assistantOf = (record: Record<string, unknown>): AssistantRecord | undefined => {
   const message = asRecord(record.message);
   if (message === undefined || message.model === SYNTHETIC_MODEL) {
     return undefined;
@@ -154,8 +151,11 @@ const assistantRecordOf = (line: string, agentId?: string): AssistantRecord | un
   if (model === undefined && usage === undefined) {
     return undefined;
   }
-  const id =
-    typeof message.id === "string" && message.id.length > 0 && message.id.length <= 256 ? message.id : undefined;
+  // `message.id` names the API response; `requestId` the API request. Both
+  // repeat on every record of one request, so either keys it.
+  const id = [message.id, record.requestId].find(
+    (candidate): candidate is string => typeof candidate === "string" && candidate.length > 0 && candidate.length <= 256,
+  );
   return {
     ...(id === undefined ? {} : { id }),
     ...(model === undefined ? {} : { model }),
@@ -163,37 +163,43 @@ const assistantRecordOf = (line: string, agentId?: string): AssistantRecord | un
   };
 };
 
-const cacheCreationOf = (usage: ClaudeUsage): number =>
-  usage.cache_creation_input_tokens ??
-  (usage.cache_creation === undefined
-    ? 0
-    : (usage.cache_creation.ephemeral_5m_input_tokens ?? 0) + (usage.cache_creation.ephemeral_1h_input_tokens ?? 0));
+/** One line of the thread being read: when it was written, and its request, if any. */
+type ThreadRecord = { readonly timestamp?: number; readonly assistant?: AssistantRecord };
 
 /**
- * Sum per-request usage into one turn total.
- *
- * Only the four counters are summed. The TTL split and `iterations[]` are
- * breakdowns of one request's counters (docs/claude-code-usage-contract.md,
- * findings 3 and 4); carrying them across requests would add nothing a consumer
- * reads, and the adapter would only audit them against the sums.
+ * The thread record of one transcript line, or `undefined` when the line is not
+ * a record of the thread being read (see {@link isOfThread}).
  */
-const sumUsage = (usages: readonly ClaudeUsage[]): ClaudeUsage => {
-  let input = 0;
-  let output = 0;
-  let cacheRead = 0;
-  let cacheCreation = 0;
-  for (const usage of usages) {
-    input += usage.input_tokens;
-    output += usage.output_tokens;
-    cacheRead += usage.cache_read_input_tokens ?? 0;
-    cacheCreation += cacheCreationOf(usage);
+const threadRecordOf = (line: string, agentId?: string): ThreadRecord | undefined => {
+  // Cheap pre-filter: a line with neither a timestamp nor an assistant record
+  // has nothing to give, and parsing it would spend the budget for nothing.
+  if (!line.includes('"assistant"') && !line.includes('"timestamp"')) {
+    return undefined;
   }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+  const record = asRecord(parsed);
+  if (record === undefined || !THREAD_RECORD_TYPES.has(record.type) || !isOfThread(record, agentId)) {
+    return undefined;
+  }
+  const timestamp = timestampOf(record);
+  const assistant = record.type === "assistant" ? assistantOf(record) : undefined;
   return {
-    input_tokens: input,
-    output_tokens: output,
-    cache_read_input_tokens: cacheRead,
-    cache_creation_input_tokens: cacheCreation,
+    ...(timestamp === undefined ? {} : { timestamp }),
+    ...(assistant === undefined ? {} : { assistant }),
   };
+};
+
+/** The request id, model and usage of one transcript line, if it is a usable assistant record. */
+const assistantRecordOf = (line: string, agentId?: string): AssistantRecord | undefined => {
+  if (!line.includes('"assistant"')) {
+    return undefined;
+  }
+  return threadRecordOf(line, agentId)?.assistant;
 };
 
 /** Race `work` against a budget; a rejection becomes `onError`. */
@@ -350,6 +356,11 @@ export type ClaudeTranscriptRange =
       readonly usage?: ClaudeUsage;
       /** Distinct main-thread requests (by `message.id`) in the range. */
       readonly requestCount: number;
+      /**
+       * The requests that reported usage, one each, in the order they were sent,
+       * with their own usage and timing (issue #82). Sums to `usage`.
+       */
+      readonly requests: readonly ClaudeTranscriptRequest[];
       /** Offset just past the last complete line read: the next range starts here. */
       readonly endOffset: number;
     }
@@ -412,30 +423,70 @@ export const readClaudeTranscriptRange = async (
     const bytes = await readBytes(handle, fromOffset, size - fromOffset);
     const endOffset = completeLinesEnd(bytes, fromOffset);
     const complete = bytes.subarray(0, endOffset - fromOffset).toString("utf8");
-    const requests = new Map<string, AssistantRecord>();
+    type Request = {
+      record: AssistantRecord;
+      readonly startedAtMillis?: number;
+      endedAtMillis?: number;
+    };
+    const requests = new Map<string, Request>();
     let anonymous = 0;
     let model: string | undefined;
+    /** Timestamp of the last thread record read: when the next request was sent. */
+    let previous: number | undefined;
     for (const line of complete.split("\n")) {
-      const record = assistantRecordOf(line.trim(), options.agentId);
-      if (record === undefined) {
+      const threadRecord = threadRecordOf(line.trim(), options.agentId);
+      if (threadRecord === undefined) {
         continue;
       }
-      if (record.model !== undefined) {
-        model = record.model;
+      const { timestamp, assistant: record } = threadRecord;
+      if (record !== undefined) {
+        if (record.model !== undefined) {
+          model = record.model;
+        }
+        anonymous += record.id === undefined ? 1 : 0;
+        const key = record.id ?? `#${String(anonymous)}`;
+        const existing = requests.get(key);
+        if (existing === undefined) {
+          const sentAt = previous !== undefined && (timestamp === undefined || previous <= timestamp) ? previous : timestamp;
+          requests.set(key, {
+            record,
+            ...(sentAt === undefined ? {} : { startedAtMillis: sentAt }),
+            ...(timestamp === undefined ? {} : { endedAtMillis: timestamp }),
+          });
+        } else {
+          // The last record of a request carries its final usage, so it replaces the earlier ones.
+          existing.record = record;
+          if (timestamp !== undefined) {
+            existing.endedAtMillis = Math.max(existing.endedAtMillis ?? timestamp, timestamp);
+          }
+        }
+        if (requests.size > MAX_REQUESTS_PER_RANGE) {
+          return { status: "unavailable", reason: "over-cap" };
+        }
       }
-      anonymous += record.id === undefined ? 1 : 0;
-      // The last record of a request carries its final usage, so it replaces the earlier ones.
-      requests.set(record.id ?? `#${String(anonymous)}`, record);
-      if (requests.size > MAX_REQUESTS_PER_RANGE) {
-        return { status: "unavailable", reason: "over-cap" };
+      if (timestamp !== undefined) {
+        previous = timestamp;
       }
     }
-    const usages = [...requests.values()].flatMap((record) => (record.usage === undefined ? [] : [record.usage]));
+    const withUsage = [...requests.values()].flatMap(({ record, startedAtMillis, endedAtMillis }) =>
+      record.usage === undefined
+        ? []
+        : [
+            {
+              ...(record.id === undefined ? {} : { id: record.id }),
+              ...(record.model === undefined ? {} : { model: record.model }),
+              usage: record.usage,
+              ...(startedAtMillis === undefined ? {} : { startedAtMillis }),
+              ...(endedAtMillis === undefined ? {} : { endedAtMillis }),
+            } satisfies ClaudeTranscriptRequest,
+          ],
+    );
     return {
       status: "found",
       ...(model === undefined ? {} : { model }),
-      ...(usages.length === 0 ? {} : { usage: sumUsage(usages) }),
+      ...(withUsage.length === 0 ? {} : { usage: sumClaudeUsage(withUsage.map((request) => request.usage)) }),
       requestCount: requests.size,
+      requests: withUsage,
       endOffset,
     };
   });
@@ -449,7 +500,10 @@ export const readClaudeTranscriptRange = async (
 const STOP_EVENTS: ReadonlySet<string> = new Set(["Stop", "StopFailure"]);
 
 const hasUsage = (record: Record<string, unknown>): boolean =>
-  record.usage !== undefined || record.token_usage !== undefined || record.tokenUsage !== undefined;
+  record.usage !== undefined ||
+  record.token_usage !== undefined ||
+  record.tokenUsage !== undefined ||
+  record.usage_requests !== undefined;
 
 const eventNameOf = (record: Record<string, unknown>): unknown => record.hook_event_name ?? record.hookEventName;
 const transcriptPathOf = (record: Record<string, unknown>): unknown =>
@@ -536,16 +590,18 @@ const subagentCursorScope = (payload: unknown): string | undefined => {
 
 /**
  * The hook-runtime side of `providers.claudeCode.readTranscriptUsage`: attach
- * each turn's model and **summed** usage to its `Stop` / `StopFailure`, and each
- * subagent run's to its `SubagentStop`.
+ * each turn's model and its model requests — **one entry per request**, each with
+ * its own usage and timing (`usage_requests`, issue #82) — to its `Stop` /
+ * `StopFailure`, and each subagent run's to its `SubagentStop`. The adapter
+ * reports each request as a generation of its own.
  *
  * The runtime keeps a byte cursor per session (state value `read-cursor`):
  *
  * - `SessionStart` records where the transcript ends now (0 when it does not
  *   exist yet), unless a cursor for the same transcript is already stored — a
  *   compaction restart must not skip the turn it interrupted.
- * - `Stop` sums every main-thread request from the cursor to the end, and moves
- *   the cursor there. That is the exact turn total: `usage_partial: false`.
+ * - `Stop` reads every main-thread request from the cursor to the end, and moves
+ *   the cursor there. Together they are the exact turn: each is attached whole.
  * - With no usable cursor (enabled mid-session, an expired or lost store, a
  *   different transcript), a range over the cap, or a transcript that shrank, it
  *   falls back to the last request in the bounded tail, attaches it with
@@ -557,15 +613,16 @@ const subagentCursorScope = (payload: unknown): string | undefined => {
  *
  * `SubagentStop` does the same over the subagent's own transcript
  * (`agent_transcript_path`), with a cursor of its own per subagent (see
- * {@link PayloadEnricher.cursorScope}), summing that agent's sidechain records.
+ * {@link PayloadEnricher.cursorScope}), reading that agent's sidechain records.
  * A subagent with no cursor yet is read from the start of its file: the file is
  * that subagent's alone, so the first stop is its exact total, not a fallback.
  * The parent's cursor is never touched, and the parent's `Stop` never counts
  * sidechain records, so a subagent's requests are counted once, on its own
  * generation (issue #68).
  *
- * A payload that already carries `usage` (a wrapper attached it) is left as it
- * is, and the cursor moves past it so those tokens are not counted again.
+ * A payload that already carries `usage` or `usage_requests` (a wrapper attached
+ * it) is left as it is, and the cursor moves past it so those tokens are not
+ * counted again.
  */
 export const createClaudeTranscriptUsageEnricher = (
   options: ClaudeTranscriptUsageEnricherOptions = {},
@@ -609,10 +666,16 @@ export const createClaudeTranscriptUsageEnricher = (
     if (fromOffset !== undefined) {
       const range = await readClaudeTranscriptRange(transcriptPath, fromOffset, readOptions(agentId));
       if (range.status === "found") {
+        // One entry per request, each with its own usage and timing (issue #82):
+        // the adapter reports each as a generation of its own, and the turn's
+        // generation carries none, so the turn total is never restated.
         return {
-          payload: attach(range.model, range.usage, false),
+          payload: {
+            ...attach(range.model, undefined, false),
+            ...(range.requests.length === 0 ? {} : { usage_requests: range.requests.map(toUsageRequestPayload) }),
+          },
           cursor: { source, offset: range.endOffset },
-          notes: [`summed ${String(range.requestCount)} request(s) since the last stop`],
+          notes: [`read ${String(range.requests.length)} request(s) with usage since the last stop`],
         };
       }
       if (range.reason !== "truncated" && range.reason !== "over-cap") {

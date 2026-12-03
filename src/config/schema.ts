@@ -192,7 +192,8 @@ export type DiagnosticsPolicy = z.infer<typeof diagnosticsPolicySchema>;
  * transcript reads in the hook" (docs/claude-code-usage-contract.md, finding 8).
  * When true, the hook runtime — never the adapter — reads the session transcript
  * named by a Claude Code `Stop` / `StopFailure` payload, bounded, and attaches the
- * turn's model and summed token usage before the adapter parses it.
+ * turn's model and each of its model requests' token usage and timing before the
+ * adapter parses it (issue #82).
  *
  * `codex.readRolloutUsage` is the same exception for Codex, which puts no token
  * counters on any hook payload: at `Stop` the runtime reads the session's

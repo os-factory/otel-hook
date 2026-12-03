@@ -4,7 +4,8 @@ import { createEventFactory } from "../builder.js";
 import type { ProviderContext, ProviderParseInput, ProviderParseResult } from "../adapter.js";
 import { subagentInvocationIdFor } from "./identity.js";
 import { normalizeClaudeHookPayload } from "./payload-normalize.js";
-import { claudeHookPayloadSchema, type ClaudeUsage } from "./schema.js";
+import { coalesceUsageRequests } from "./requests.js";
+import { claudeHookPayloadSchema, type ClaudeUsage, type ClaudeUsageRequest } from "./schema.js";
 import { extractClaudeAssistantText } from "./stop-content.js";
 import { sessionCwdHint } from "../../model/target.js";
 import { claudeTargetHint } from "./target.js";
@@ -88,6 +89,36 @@ const DENIED_STOP_FAILURE_TYPES: ReadonlySet<string> = new Set([
 const mapStopFailureOutcome = (errorType: string): GenerationOutcome =>
   DENIED_STOP_FAILURE_TYPES.has(errorType) ? "denied" : "error";
 
+/**
+ * Most per-request generations one stop reports (issue #82). A longer turn's
+ * consecutive requests are merged into this many generations, so a stop stays
+ * bounded in events, spans and state writes while keeping every token.
+ */
+export const MAX_CLAUDE_REQUEST_GENERATIONS = 128;
+/** Events a stop builds besides its per-request generations: its own generation's two edges and a subagent end. */
+const STOP_EVENT_RESERVE = 4;
+
+/** A request placed in time, ready to become a generation. */
+type PlannedRequest = {
+  readonly request: ClaudeUsageRequest;
+  readonly startedAt: number;
+  readonly endedAt: number;
+};
+
+type RequestPlan = { readonly requests: readonly PlannedRequest[]; readonly earliestStart: number };
+
+/**
+ * Where a turn's generation starts: at its prompt when the core recorded one
+ * (issue #80), else at its first request when the transcript said when that was
+ * sent (issue #82) — a hook-continued stop, or a session the hook joined late —
+ * else at the stop.
+ */
+const startOfTurn = (
+  fromPrompt: { readonly occurredAt?: number },
+  plan: RequestPlan | undefined,
+): { readonly occurredAt?: number } =>
+  fromPrompt.occurredAt !== undefined || plan === undefined ? fromPrompt : { occurredAt: plan.earliestStart };
+
 const applyUsage = (normalized: ReturnType<typeof normalizeClaudeUsage>): { usage?: ReturnType<typeof normalizeClaudeUsage>["usage"] } =>
   normalized.usage === undefined ? {} : { usage: normalized.usage };
 
@@ -162,6 +193,63 @@ export const parseClaudeCode = (
     input.turnStartMillis <= context.clock.now()
       ? { occurredAt: input.turnStartMillis }
       : {};
+
+  /**
+   * Place the requests a stop carries (`usage_requests`, read from the
+   * transcript) in time, bounded by {@link MAX_CLAUDE_REQUEST_GENERATIONS} and by
+   * the room the invocation's event limit leaves. `undefined` when there are
+   * none: the stop then reports `usage` on its own generation, as before.
+   *
+   * A time the transcript did not give, or one in the future (a clock skew
+   * between Claude Code and this process), is the time of the stop: a span must
+   * not end after it was exported, nor start after it ended.
+   */
+  const planRequests = (requests: readonly ClaudeUsageRequest[] | undefined): RequestPlan | undefined => {
+    if (requests === undefined || requests.length === 0) {
+      return undefined;
+    }
+    const now = context.clock.now();
+    const room = Math.floor((context.limits.maxEventsPerInvocation - STOP_EVENT_RESERVE) / 2);
+    const planned = coalesceUsageRequests(requests, Math.min(MAX_CLAUDE_REQUEST_GENERATIONS, room)).map(
+      (request): PlannedRequest => {
+        const endedAt = Math.min(request.ended_at ?? now, now);
+        return { request, endedAt, startedAt: Math.min(request.started_at ?? endedAt, endedAt) };
+      },
+    );
+    return { requests: planned, earliestStart: Math.min(...planned.map((request) => request.startedAt)) };
+  };
+
+  /**
+   * One generation per model request (issue #82): its own model, usage and
+   * timing, so a receiver that books usage by time places each request where it
+   * ran rather than at the stop that reported it.
+   *
+   * The generation id is derived from the request's own id (`message.id`), so
+   * a request reported again — a record of it that straddled a stop — keeps its
+   * identity and a receiver keyed on `otelhook.generation.id` holds it once.
+   * The duration is stated, because the start edge is built in the same batch
+   * as the end and a metric must not measure it from the turn's prompt.
+   */
+  const buildRequestGenerations = (plan: RequestPlan, fallbackModel: ModelDescriptor): void => {
+    for (const { request, startedAt, endedAt } of plan.requests) {
+      const generationId = context.ids.newOpaqueId([
+        "claude-request",
+        payload.session_id,
+        request.id ?? `anonymous:${String(startedAt)}:${String(endedAt)}:${String(request.usage.output_tokens)}`,
+      ]);
+      const model = request.model === undefined ? fallbackModel : { modelId: request.model };
+      factory.build({ type: "generation.start", generationId, model, occurredAt: startedAt });
+      factory.build({
+        type: "generation.end",
+        generationId,
+        model,
+        outcome: "ok",
+        durationMillis: endedAt - startedAt,
+        occurredAt: endedAt,
+        ...withPartialUsage(request.usage, false),
+      });
+    }
+  };
 
   switch (payload.hook_event_name) {
     case "SessionStart":
@@ -265,8 +353,11 @@ export const parseClaudeCode = (
       // count generation spend, and nowhere else: not on the subagent span, which
       // would restate them, and not on the parent turn, which never sums sidechain
       // requests. The model is the subagent's own; the session's would be a guess.
-      const usage = withPartialUsage(extractedUsage ?? payload.usage, payload.usage_partial);
-      if (usage.usage !== undefined || payload.model !== undefined) {
+      // With per-request records, each request is a generation of its own inside
+      // the subagent, and the run's generation spans them without restating their usage.
+      const plan = planRequests(payload.usage_requests);
+      const usage = plan === undefined ? withPartialUsage(extractedUsage ?? payload.usage, payload.usage_partial) : {};
+      if (plan !== undefined || usage.usage !== undefined || payload.model !== undefined) {
         // Replay-stable for the once-per-run stop, which is also what delivery
         // deduplicates on (`delivery.ts`): a reclaimed delivery folds into the
         // same generation instead of opening a second one. A hook-continued stop
@@ -278,7 +369,15 @@ export const parseClaudeCode = (
           ...(payload.stop_hook_active === true ? [String(input.sequenceBase)] : []),
         ]);
         const models = generationModels(payload.model, undefined);
-        factory.build({ type: "generation.start", generationId, model: models.request });
+        factory.build({
+          type: "generation.start",
+          generationId,
+          model: models.request,
+          ...(plan === undefined ? {} : { occurredAt: plan.earliestStart }),
+        });
+        if (plan !== undefined) {
+          buildRequestGenerations(plan, models.response);
+        }
         factory.build({
           type: "generation.end",
           generationId,
@@ -344,7 +443,16 @@ export const parseClaudeCode = (
       ]);
       const assistantText = extractClaudeAssistantText(normalizedPayload);
       const models = generationModels(payload.model, input.sessionModel);
-      factory.build({ type: "generation.start", generationId, model: models.request, ...turnStartFor(payload.stop_hook_active) });
+      const plan = planRequests(payload.usage_requests);
+      factory.build({
+        type: "generation.start",
+        generationId,
+        model: models.request,
+        ...startOfTurn(turnStartFor(payload.stop_hook_active), plan),
+      });
+      if (plan !== undefined) {
+        buildRequestGenerations(plan, models.response);
+      }
       factory.build({
         type: "generation.end",
         generationId,
@@ -362,7 +470,8 @@ export const parseClaudeCode = (
                 text: assistantText,
               }),
         ],
-        ...withPartialUsage(extractedUsage ?? payload.usage, payload.usage_partial),
+        // The requests carry the turn's usage; restating it here would count it twice.
+        ...(plan === undefined ? withPartialUsage(extractedUsage ?? payload.usage, payload.usage_partial) : {}),
       });
       break;
     }
@@ -375,7 +484,16 @@ export const parseClaudeCode = (
       ]);
       const assistantText = extractClaudeAssistantText(normalizedPayload);
       const models = generationModels(payload.model, input.sessionModel);
-      factory.build({ type: "generation.start", generationId, model: models.request, ...turnStartFor(undefined) });
+      const plan = planRequests(payload.usage_requests);
+      factory.build({
+        type: "generation.start",
+        generationId,
+        model: models.request,
+        ...startOfTurn(turnStartFor(undefined), plan),
+      });
+      if (plan !== undefined) {
+        buildRequestGenerations(plan, models.response);
+      }
       factory.build({
         type: "generation.end",
         generationId,
@@ -393,7 +511,7 @@ export const parseClaudeCode = (
                 }),
               ],
             }),
-        ...withPartialUsage(extractedUsage ?? payload.usage, payload.usage_partial),
+        ...(plan === undefined ? withPartialUsage(extractedUsage ?? payload.usage, payload.usage_partial) : {}),
       });
       break;
     }

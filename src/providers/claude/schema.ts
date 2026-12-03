@@ -88,6 +88,37 @@ export const claudeUsageSchema = z.object({
 });
 export type ClaudeUsage = z.infer<typeof claudeUsageSchema>;
 
+/** Most requests one payload may list; the transcript reader's own bound. */
+export const MAX_CLAUDE_USAGE_REQUESTS = 10_000;
+
+/**
+ * One model request of a turn, read from the transcript (issue #82) —
+ * harness- or enricher-supplied, never upstream. Times are epoch milliseconds.
+ */
+export const claudeUsageRequestSchema = z.object({
+  /** `message.id` (else `requestId`), the same on every record of the request. */
+  id: z.string().min(1).max(512).optional(),
+  model: z.string().min(1).max(256).optional(),
+  usage: claudeUsageSchema,
+  /** When the request was sent: the thread record written just before it. */
+  started_at: z.number().int().min(0).optional(),
+  /** When its response was complete: its last record. */
+  ended_at: z.number().int().min(0).optional(),
+});
+export type ClaudeUsageRequest = z.infer<typeof claudeUsageRequestSchema>;
+
+/**
+ * `usage_requests`: a turn's requests one by one, in transcript order. When
+ * present and non-empty, each becomes a generation of its own with its own
+ * timing and usage, and the turn's generation reports none (issue #82). An
+ * unusable list is dropped rather than failing the payload.
+ */
+const usageRequestsField = z
+  .array(claudeUsageRequestSchema)
+  .max(MAX_CLAUDE_USAGE_REQUESTS)
+  .optional()
+  .catch(undefined);
+
 export const sessionStartPayloadSchema = z.object({
   ...commonFields,
   hook_event_name: z.literal("SessionStart"),
@@ -182,6 +213,8 @@ export const subagentStopPayloadSchema = z.object({
   model: z.string().min(1).max(256).optional().catch(undefined),
   /** Harness-supplied, never upstream: see `stopPayloadSchema.usage_partial`. */
   usage_partial: z.boolean().optional().catch(undefined),
+  /** Harness-supplied, never upstream: see `stopPayloadSchema.usage_requests`. */
+  usage_requests: usageRequestsField,
 });
 export type SubagentStopPayload = z.infer<typeof subagentStopPayloadSchema>;
 
@@ -269,6 +302,13 @@ export const stopPayloadSchema = z.object({
    * `otelhook.usage.partial`; absent means the attacher did not say.
    */
   usage_partial: z.boolean().optional().catch(undefined),
+  /**
+   * Harness-supplied, never upstream: the turn's model requests one by one, each
+   * with its own usage and timestamps (issue #82). Takes precedence over
+   * `usage`: each request is reported as a generation of its own, and the turn's
+   * generation carries no usage, so nothing is counted twice.
+   */
+  usage_requests: usageRequestsField,
 });
 export type StopPayload = z.infer<typeof stopPayloadSchema>;
 
@@ -287,6 +327,8 @@ export const stopFailurePayloadSchema = z.object({
   model: z.string().min(1).max(256).optional().catch(undefined),
   /** Harness-supplied, never upstream: see `stopPayloadSchema.usage_partial`. */
   usage_partial: z.boolean().optional().catch(undefined),
+  /** Harness-supplied, never upstream: see `stopPayloadSchema.usage_requests`. */
+  usage_requests: usageRequestsField,
 });
 export type StopFailurePayload = z.infer<typeof stopFailurePayloadSchema>;
 

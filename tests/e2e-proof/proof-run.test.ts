@@ -222,7 +222,7 @@ describe.skipIf(!gitAvailable)("e2e proof: receiver capture → evidence checker
    * itself records the transcript's end at SessionStart and sums every request of
    * the turn at Stop, so the generation carries the exact turn total.
    */
-  it("sums the turn itself with --claude-transcript-usage", async () => {
+  it("reads the turn itself, request by request, with --claude-transcript-usage", async () => {
     const temp = await makeTempDir("otel-hook-proof-transcript-flag-");
     cleanups.push(() => temp.remove());
     const root = await realpath(temp.dir);
@@ -289,13 +289,19 @@ describe.skipIf(!gitAvailable)("e2e proof: receiver capture → evidence checker
       };
       spans.push(...(meta.decoded?.spans ?? []));
     }
-    const generation = spans.find((span) => span.attributes["gen_ai.operation.name"] === "chat");
-    expect(generation?.name).toBe("generation claude-synthetic-opus-9");
-    expect(generation?.attributes).toMatchObject({
-      "gen_ai.response.model": "claude-synthetic-opus-9",
-      "gen_ai.usage.output_tokens": 432,
-      "otelhook.usage.partial": false,
-    });
+    // One generation per model request (issue #82), and the turn's own, which
+    // carries none of their tokens.
+    const generations = spans.filter((span) => span.attributes["gen_ai.operation.name"] === "chat");
+    expect(generations.map((span) => span.name)).toEqual(Array(3).fill("generation claude-synthetic-opus-9"));
+    const requests = generations.filter((span) => span.attributes["gen_ai.usage.output_tokens"] !== undefined);
+    expect(requests.map((span) => span.attributes["gen_ai.usage.output_tokens"]).sort()).toEqual([20, 412]);
+    for (const span of requests) {
+      expect(span.attributes).toMatchObject({
+        "gen_ai.response.model": "claude-synthetic-opus-9",
+        "otelhook.usage.partial": false,
+        "otelhook.usage.temporality": "delta",
+      });
+    }
   }, 120_000);
   /**
    * Issue #68: a turn that spawns a subagent. The subagent's requests are in its
@@ -395,17 +401,29 @@ describe.skipIf(!gitAvailable)("e2e proof: receiver capture → evidence checker
       };
       spans.push(...(meta.decoded?.spans ?? []));
     }
+    // Each model request is a generation of its own (issue #82); the run's and
+    // the turn's own generations carry no tokens, so the requests add up to them.
     const generations = spans.filter((span) => span.attributes["gen_ai.operation.name"] === "chat");
-    const subagent = generations.find((span) => span.attributes["otelhook.subagent.id"] === "agent-contract-0001");
-    const parent = generations.find((span) => span.attributes["otelhook.subagent.id"] === undefined);
-    expect(subagent?.name).toBe("generation claude-synthetic-haiku-9");
-    expect(subagent?.attributes).toMatchObject({
-      "gen_ai.response.model": "claude-synthetic-haiku-9",
-      "gen_ai.usage.output_tokens": 280,
-      "otelhook.usage.partial": false,
-    });
-    expect(parent?.name).toBe("generation claude-synthetic-opus-9");
-    expect(parent?.attributes).toMatchObject({ "gen_ai.usage.output_tokens": 432, "otelhook.usage.partial": false });
+    const withUsage = generations.filter((span) => span.attributes["gen_ai.usage.output_tokens"] !== undefined);
+    const outputOf = (list: typeof generations): number =>
+      list.reduce((sum, span) => sum + Number(span.attributes["gen_ai.usage.output_tokens"]), 0);
+    const subagent = withUsage.filter((span) => span.attributes["otelhook.subagent.id"] === "agent-contract-0001");
+    const parent = withUsage.filter((span) => span.attributes["otelhook.subagent.id"] === undefined);
+    expect(subagent.map((span) => span.name)).toEqual([
+      "generation claude-synthetic-haiku-9",
+      "generation claude-synthetic-haiku-9",
+    ]);
+    expect(outputOf(subagent)).toBe(280);
+    expect(parent.map((span) => span.name)).toEqual([
+      "generation claude-synthetic-opus-9",
+      "generation claude-synthetic-opus-9",
+    ]);
+    expect(outputOf(parent)).toBe(432);
+    for (const span of withUsage) {
+      expect(span.attributes).toMatchObject({ "otelhook.usage.partial": false, "otelhook.usage.temporality": "delta" });
+    }
+    // One turn generation and one subagent run generation, neither restating the requests.
+    expect(generations.length - withUsage.length).toBe(2);
     const subagentSpan = spans.find((span) => span.name === "subagent");
     expect(subagentSpan?.attributes["gen_ai.usage.output_tokens"]).toBeUndefined();
   }, 120_000);
