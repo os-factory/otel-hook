@@ -265,7 +265,8 @@ them makes the adapter read a file:
    - `Stop` / `StopFailure` read from the cursor to the end (at most 8 MiB,
      within 500 ms), collect every main-thread request (deduplicated by
      `message.id`, else `requestId`, last record wins; sidechain and
-     `<synthetic>` records skipped), attach the turn's model and the requests
+     `<synthetic>` records skipped, and so are records copied from another
+     session, see below), attach the turn's model and the requests
      as `usage_requests`, and move the cursor to the end of the last complete
      line. Each request carries its own usage and model, and its timing from
      the transcript's `timestamp`s: it ends at its last record, and starts at
@@ -352,8 +353,33 @@ subagent whose cursor was lost (an expired store) and that a hook then continues
 is read from the start of its file again, so that one stop can recount its earlier
 requests; a fresh subagent cannot hit this.
 
+A forked session (`claude --resume <id> --fork-session`) writes a new
+transcript, under a new session id, that starts with a copy of the forked
+session's history. Every copied assistant record keeps the session that made
+the request as `requestSessionId`, beside its own new `sessionId`; a record the
+session wrote itself carries no `requestSessionId`, or its own. Those copied
+requests were made, and reported, by the other session, so the reader skips
+them; without that, a fork's first `Stop` would report the whole history it
+copied a second time (observed against 2.1.335, record names only).
+
 The synthetic tail in `fixtures/contracts/claude-code/transcript-tail-turn.json`
 pins this shape, and `subagent-transcript-turn.json` pins a subagent's own file. `tests/providers/claude/transcript.test.ts` covers the helper and
 the session model, `tests/providers/claude/transcript-usage-enricher.test.ts`
 the cursor and the setting, and `tests/e2e-proof/proof-run.test.ts` shows that
 `check-evidence.mjs` `token-usage` passes for Claude Code both ways.
+
+### Checked live by the agent lab
+
+`npm run lab:claude` (`har-plugins/agent-lab`, `.har/stages/AGENT-LAB.md`) runs
+the real `claude` CLI, with `readTranscriptUsage` on and nothing attached to
+the payload, against a scripted mock of the Messages API, and checks each
+request generation against the request the mock served: id, usage, model,
+timing, totals against Claude Code's own `--output-format json` figures, and
+no double count across `Stop`, `SubagentStop`, redelivered stops, a resumed
+and a forked session, four concurrent sessions, and a turn past 128 requests.
+CI runs it on every PR with a pinned Claude Code and nightly on the latest.
+What it observed against 2.1.335, besides the fork above: the Agent tool runs a
+subagent in the background unless asked not to (the parent's turn ends first,
+and the subagent's completion notice starts another turn in the same process),
+and a `--resume`d process prints the session's running total in its
+`modelUsage`, not its own turn's.

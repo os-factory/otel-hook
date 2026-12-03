@@ -723,6 +723,37 @@ describe("readClaudeTranscriptRange", () => {
     expect(range.usage).toMatchObject({ input_tokens: 3, output_tokens: 7 });
   });
 
+  it("skips the requests a forked session copied from the session it forked", async () => {
+    // `claude --resume <id> --fork-session` writes a new transcript that starts
+    // with the forked session's history: each copied assistant record keeps its
+    // `requestSessionId`, the session that made (and reported) the request.
+    const file = await tempTranscript();
+    const base = Date.UTC(2026, 0, 2, 3, 4, 5);
+    const record = (fields: Record<string, unknown>, offset: number) =>
+      JSON.stringify({ ...fields, sessionId: "ses-fork", timestamp: new Date(base + offset).toISOString() });
+    const usage = (input: number, output: number) => ({ input_tokens: input, output_tokens: output });
+    await appendTurn(file, [
+      record({ type: "user", message: { content: "Synthetic placeholder prompt." } }, 0),
+      record(
+        { type: "assistant", requestSessionId: "ses-original", message: { id: "msg_copied", model: "m-1", usage: usage(7, 3) } },
+        10,
+      ),
+      record({ type: "user", message: { content: "Synthetic placeholder prompt." } }, 1_000),
+      // The fork's own requests: no requestSessionId, or its own session's.
+      record({ type: "assistant", message: { id: "msg_fork_1", model: "m-1", usage: usage(2, 2) } }, 1_020),
+      record(
+        { type: "assistant", requestSessionId: "ses-fork", message: { id: "msg_fork_2", model: "m-1", usage: usage(1, 4) } },
+        1_040,
+      ),
+    ]);
+    const range = await readClaudeTranscriptRange(file, 0);
+    if (range.status !== "found") throw new Error("expected a range");
+    expect(range.requests.map((request) => request.id)).toEqual(["msg_fork_1", "msg_fork_2"]);
+    expect(range.requestCount).toBe(2);
+    expect(range.usage).toMatchObject({ input_tokens: 3, output_tokens: 6 });
+    expect(range.requests[0]?.startedAtMillis).toBe(base + 1_000);
+  });
+
   it("reads a subagent's sidechain records only when asked to, for that agent", async () => {
     const file = await tempTranscript();
     const { records } = JSON.parse(
