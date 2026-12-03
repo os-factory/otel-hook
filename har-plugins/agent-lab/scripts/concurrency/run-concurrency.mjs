@@ -21,6 +21,8 @@ import { codexProvider } from "../providers/codex.mjs";
 import { invokeHook, percentile, pool, resolveBin, runAgentSession, STALE_RESOURCE, syntheticPayload } from "./agents.mjs";
 import { attemptsOf, checkInvariants, CONTEXT_KEYS, decodeCollector, recordIdentity, recordsOf, segmentsOf } from "./checks.mjs";
 import { createHarDriver } from "./har.mjs";
+import { decodeAllExportedSpans } from "../otlp-decode.mjs";
+import { checkSessionRequestGenerations } from "../claude-tokens.mjs";
 
 const CLAUDE = { agentTool: "claude_code", otel: "claude-code" };
 const CODEX = { agentTool: "codex", otel: "codex" };
@@ -170,9 +172,15 @@ export const runConcurrencyLab = async ({ labRoot, pluginRoot, repoRoot, cliPath
           }
         }
         if (slotA.attemptId === slotB.attemptId) failures.push("both slots got the same attempt");
+        // Tokens: each session's request generations are exactly its own mock's
+        // requests (read from its own transcript), none of the other's.
+        const spans = decodeAllExportedSpans(ctx.collector.bodiesFor("/v1/traces"));
+        const tokens = runs.map((run) => checkSessionRequestGenerations({ spans, sessionId: run.sessionId, served: run.served }));
+        failures.push(...tokens.flatMap((check) => check.failures));
         return {
           ok: failures.length === 0 && runs.every((r) => r.exitCode === 0),
           failures,
+          tokens: tokens.map((check) => check.counts),
           slots: [slotA, slotB],
           agents: runs.map(summarizeRun),
           wire: invariants.counts,

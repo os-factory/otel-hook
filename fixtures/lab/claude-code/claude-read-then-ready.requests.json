@@ -1,0 +1,153 @@
+{
+  "format": "otel-hook.lab-requests/v1",
+  "scenario": "claude-read-then-ready",
+  "description": "One turn, two requests: a Read, then the answer. The original lab scenario, now on the transcript path.",
+  "producer": {
+    "otelHook": "0.15.0",
+    "claudeCode": "2.1.335"
+  },
+  "usageFold": "OTLP gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_creation_input_tokens (docs/claude-code-usage-contract.md, finding 2)",
+  "sessions": [
+    {
+      "tag": "s1",
+      "sessionId": "99ce5ef9-08be-4c31-8c9c-8fa3fc6b15c4",
+      "turns": [
+        {
+          "resume": false,
+          "startedAtMillis": 1796299488511,
+          "endedAtMillis": 1796299490332,
+          "claudePrinted": {
+            "usage": {
+              "input_tokens": 220,
+              "output_tokens": 32,
+              "cache_read_input_tokens": 80,
+              "cache_creation_input_tokens": 16
+            },
+            "modelUsage": {
+              "input_tokens": 220,
+              "output_tokens": 32,
+              "cache_read_input_tokens": 80,
+              "cache_creation_input_tokens": 16
+            },
+            "models": [
+              "claude-sonnet-4-20250514"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "index": 1,
+      "messageId": "msg_lab_7fa7aca6_0001",
+      "requestId": "req_lab_7fa7aca6_0001",
+      "thread": "main",
+      "step": 0,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 24,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 16
+      },
+      "blocks": [
+        "tool_use:Read"
+      ],
+      "receivedAtMillis": 1796299489261,
+      "firstByteAtMillis": 1796299489263,
+      "finishedAtMillis": 1796299489264
+    },
+    {
+      "index": 2,
+      "messageId": "msg_lab_7fa7aca6_0002",
+      "requestId": "req_lab_7fa7aca6_0002",
+      "thread": "main",
+      "step": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 120,
+        "output_tokens": 8,
+        "cache_read_input_tokens": 80,
+        "cache_creation_input_tokens": 0
+      },
+      "blocks": [
+        "text"
+      ],
+      "receivedAtMillis": 1796299489791,
+      "firstByteAtMillis": 1796299489793,
+      "finishedAtMillis": 1796299489796
+    }
+  ],
+  "expectedGenerations": [
+    {
+      "generationId": "04bd968aabc3587fee3cca935d71d0df",
+      "sessionId": "99ce5ef9-08be-4c31-8c9c-8fa3fc6b15c4",
+      "session": "s1",
+      "requestId": "msg_lab_7fa7aca6_0001",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 116,
+        "output": 24,
+        "cacheRead": 0,
+        "cacheCreation": 16
+      },
+      "windowStart": 1796299489261,
+      "windowEnd": 1796299489264
+    },
+    {
+      "generationId": "ceec3ef41d6a259fe3a547d4b61a616f",
+      "sessionId": "99ce5ef9-08be-4c31-8c9c-8fa3fc6b15c4",
+      "session": "s1",
+      "requestId": "msg_lab_7fa7aca6_0002",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 200,
+        "output": 8,
+        "cacheRead": 80,
+        "cacheCreation": 0
+      },
+      "windowStart": 1796299489791,
+      "windowEnd": 1796299489796
+    }
+  ],
+  "totals": {
+    "mock": {
+      "input": 316,
+      "output": 32,
+      "cacheRead": 80,
+      "cacheCreation": 16,
+      "canonicalInput": 316
+    },
+    "otlp": {
+      "input": 316,
+      "output": 32,
+      "cacheRead": 80,
+      "cacheCreation": 16
+    },
+    "metrics": {
+      "input": 316,
+      "output": 32,
+      "cacheRead": 80,
+      "cacheCreation": 16
+    },
+    "claudePrinted": {
+      "usage": {
+        "input": 316,
+        "output": 32,
+        "cacheRead": 80,
+        "cacheCreation": 16
+      },
+      "modelUsage": {
+        "input": 316,
+        "output": 32,
+        "cacheRead": 80,
+        "cacheCreation": 16
+      }
+    }
+  }
+}

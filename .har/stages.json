@@ -128,7 +128,7 @@
     {
       "id": "agent-lab",
       "kind": "test",
-      "description": "Live host-agent CLI against a mocked LLM API; assert otel-hook events and frozen token counters",
+      "description": "Live host-agent CLI against a mocked LLM API; assert otel-hook events and per-request token counts against the mock's request log",
       "script": "stages/agent-lab.sh",
       "artifacts": [
         {

@@ -16,12 +16,21 @@ har env add-plugin ./har-plugins/agent-lab --skip-ci
 Run:
 
 ```bash
-npm run lab:claude
+npm run lab:claude        # every Claude Code token scenario (scripts/scenarios/claude-*.json)
+npm run lab:claude -- --scenario claude-subagent,claude-resume
+npm run lab:claude -- --write-fixtures   # rewrite fixtures/lab/claude-code/
 npm run lab:codex
 npm run lab:concurrency   # session context: many repos, slots, agents (needs har)
 node har-plugins/agent-lab/scripts/run-lab.mjs --provider claude-code
 node har-plugins/agent-lab/scripts/run-lab.mjs --provider codex
 ```
+
+The Claude Code scenarios run otel-hook as it runs for real users
+(`--claude-transcript-usage`) and check every model request the mock served
+against otel-hook's per-request generations: count, ids, usage, model, timing,
+totals against Claude Code's own, no double count across stops and
+redeliveries, and the privacy defaults. CI runs them on every PR with a pinned
+Claude Code, and nightly on the latest release; neither calls a real model.
 
 Each run also writes its OTLP capture (`<labRoot>/otlp-capture/`, via
 `scripts/e2e-proof/otlp-receiver.mjs`) and reports the e2e proof evidence check

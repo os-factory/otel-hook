@@ -1,0 +1,619 @@
+{
+  "format": "otel-hook.lab-requests/v1",
+  "scenario": "claude-concurrent-sessions",
+  "description": "(f) Four `claude -p` sessions at once, sharing one mock, one collector and one otel-hook state directory: each session's generations are exactly its own requests.",
+  "producer": {
+    "otelHook": "0.15.0",
+    "claudeCode": "2.1.335"
+  },
+  "usageFold": "OTLP gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_creation_input_tokens (docs/claude-code-usage-contract.md, finding 2)",
+  "sessions": [
+    {
+      "tag": "s1",
+      "sessionId": "470878d9-ce2d-4bef-8cee-2136acae1d59",
+      "turns": [
+        {
+          "resume": false,
+          "startedAtMillis": 1796299522406,
+          "endedAtMillis": 1796299527109,
+          "claudePrinted": {
+            "usage": {
+              "input_tokens": 570,
+              "output_tokens": 58,
+              "cache_read_input_tokens": 140,
+              "cache_creation_input_tokens": 80
+            },
+            "modelUsage": {
+              "input_tokens": 570,
+              "output_tokens": 58,
+              "cache_read_input_tokens": 140,
+              "cache_creation_input_tokens": 80
+            },
+            "models": [
+              "claude-sonnet-4-20250514"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "tag": "s2",
+      "sessionId": "df993612-913a-4cc1-ac65-fb0bb4342d07",
+      "turns": [
+        {
+          "resume": false,
+          "startedAtMillis": 1796299522407,
+          "endedAtMillis": 1796299527397,
+          "claudePrinted": {
+            "usage": {
+              "input_tokens": 570,
+              "output_tokens": 58,
+              "cache_read_input_tokens": 140,
+              "cache_creation_input_tokens": 80
+            },
+            "modelUsage": {
+              "input_tokens": 570,
+              "output_tokens": 58,
+              "cache_read_input_tokens": 140,
+              "cache_creation_input_tokens": 80
+            },
+            "models": [
+              "claude-sonnet-4-20250514"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "tag": "s3",
+      "sessionId": "93267dc2-8f7f-41fb-8076-ea5f9481b533",
+      "turns": [
+        {
+          "resume": false,
+          "startedAtMillis": 1796299522409,
+          "endedAtMillis": 1796299527103,
+          "claudePrinted": {
+            "usage": {
+              "input_tokens": 570,
+              "output_tokens": 58,
+              "cache_read_input_tokens": 140,
+              "cache_creation_input_tokens": 80
+            },
+            "modelUsage": {
+              "input_tokens": 570,
+              "output_tokens": 58,
+              "cache_read_input_tokens": 140,
+              "cache_creation_input_tokens": 80
+            },
+            "models": [
+              "claude-sonnet-4-20250514"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "tag": "s4",
+      "sessionId": "6e2e6663-1536-48ad-ab30-b7e4a5aca457",
+      "turns": [
+        {
+          "resume": false,
+          "startedAtMillis": 1796299522410,
+          "endedAtMillis": 1796299527139,
+          "claudePrinted": {
+            "usage": {
+              "input_tokens": 570,
+              "output_tokens": 58,
+              "cache_read_input_tokens": 140,
+              "cache_creation_input_tokens": 80
+            },
+            "modelUsage": {
+              "input_tokens": 570,
+              "output_tokens": 58,
+              "cache_read_input_tokens": 140,
+              "cache_creation_input_tokens": 80
+            },
+            "models": [
+              "claude-sonnet-4-20250514"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "index": 1,
+      "messageId": "msg_lab_8b4b002b_0001",
+      "requestId": "req_lab_8b4b002b_0001",
+      "thread": "main",
+      "step": 0,
+      "session": "s4",
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 180,
+        "output_tokens": 25,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 60
+      },
+      "blocks": [
+        "tool_use:Read"
+      ],
+      "receivedAtMillis": 1796299523262,
+      "firstByteAtMillis": 1796299523762,
+      "finishedAtMillis": 1796299523763
+    },
+    {
+      "index": 2,
+      "messageId": "msg_lab_8b4b002b_0002",
+      "requestId": "req_lab_8b4b002b_0002",
+      "thread": "main",
+      "step": 0,
+      "session": "s1",
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 180,
+        "output_tokens": 25,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 60
+      },
+      "blocks": [
+        "tool_use:Read"
+      ],
+      "receivedAtMillis": 1796299523283,
+      "firstByteAtMillis": 1796299523784,
+      "finishedAtMillis": 1796299523785
+    },
+    {
+      "index": 3,
+      "messageId": "msg_lab_8b4b002b_0003",
+      "requestId": "req_lab_8b4b002b_0003",
+      "thread": "main",
+      "step": 0,
+      "session": "s3",
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 180,
+        "output_tokens": 25,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 60
+      },
+      "blocks": [
+        "tool_use:Read"
+      ],
+      "receivedAtMillis": 1796299523290,
+      "firstByteAtMillis": 1796299523791,
+      "finishedAtMillis": 1796299523791
+    },
+    {
+      "index": 4,
+      "messageId": "msg_lab_8b4b002b_0004",
+      "requestId": "req_lab_8b4b002b_0004",
+      "thread": "main",
+      "step": 0,
+      "session": "s2",
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 180,
+        "output_tokens": 25,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 60
+      },
+      "blocks": [
+        "tool_use:Read"
+      ],
+      "receivedAtMillis": 1796299523674,
+      "firstByteAtMillis": 1796299524176,
+      "finishedAtMillis": 1796299524177
+    },
+    {
+      "index": 5,
+      "messageId": "msg_lab_8b4b002b_0005",
+      "requestId": "req_lab_8b4b002b_0005",
+      "thread": "main",
+      "step": 1,
+      "session": "s3",
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 190,
+        "output_tokens": 26,
+        "cache_read_input_tokens": 60,
+        "cache_creation_input_tokens": 20
+      },
+      "blocks": [
+        "tool_use:Read"
+      ],
+      "receivedAtMillis": 1796299524897,
+      "firstByteAtMillis": 1796299525198,
+      "finishedAtMillis": 1796299525199
+    },
+    {
+      "index": 6,
+      "messageId": "msg_lab_8b4b002b_0006",
+      "requestId": "req_lab_8b4b002b_0006",
+      "thread": "main",
+      "step": 1,
+      "session": "s1",
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 190,
+        "output_tokens": 26,
+        "cache_read_input_tokens": 60,
+        "cache_creation_input_tokens": 20
+      },
+      "blocks": [
+        "tool_use:Read"
+      ],
+      "receivedAtMillis": 1796299525030,
+      "firstByteAtMillis": 1796299525331,
+      "finishedAtMillis": 1796299525331
+    },
+    {
+      "index": 7,
+      "messageId": "msg_lab_8b4b002b_0007",
+      "requestId": "req_lab_8b4b002b_0007",
+      "thread": "main",
+      "step": 1,
+      "session": "s4",
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 190,
+        "output_tokens": 26,
+        "cache_read_input_tokens": 60,
+        "cache_creation_input_tokens": 20
+      },
+      "blocks": [
+        "tool_use:Read"
+      ],
+      "receivedAtMillis": 1796299525074,
+      "firstByteAtMillis": 1796299525375,
+      "finishedAtMillis": 1796299525376
+    },
+    {
+      "index": 8,
+      "messageId": "msg_lab_8b4b002b_0008",
+      "requestId": "req_lab_8b4b002b_0008",
+      "thread": "main",
+      "step": 1,
+      "session": "s2",
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 190,
+        "output_tokens": 26,
+        "cache_read_input_tokens": 60,
+        "cache_creation_input_tokens": 20
+      },
+      "blocks": [
+        "tool_use:Read"
+      ],
+      "receivedAtMillis": 1796299525372,
+      "firstByteAtMillis": 1796299525674,
+      "finishedAtMillis": 1796299525674
+    },
+    {
+      "index": 9,
+      "messageId": "msg_lab_8b4b002b_0009",
+      "requestId": "req_lab_8b4b002b_0009",
+      "thread": "main",
+      "step": 2,
+      "session": "s3",
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 200,
+        "output_tokens": 7,
+        "cache_read_input_tokens": 80,
+        "cache_creation_input_tokens": 0
+      },
+      "blocks": [
+        "text"
+      ],
+      "receivedAtMillis": 1796299526085,
+      "firstByteAtMillis": 1796299526486,
+      "finishedAtMillis": 1796299526487
+    },
+    {
+      "index": 10,
+      "messageId": "msg_lab_8b4b002b_0010",
+      "requestId": "req_lab_8b4b002b_0010",
+      "thread": "main",
+      "step": 2,
+      "session": "s1",
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 200,
+        "output_tokens": 7,
+        "cache_read_input_tokens": 80,
+        "cache_creation_input_tokens": 0
+      },
+      "blocks": [
+        "text"
+      ],
+      "receivedAtMillis": 1796299526110,
+      "firstByteAtMillis": 1796299526511,
+      "finishedAtMillis": 1796299526511
+    },
+    {
+      "index": 11,
+      "messageId": "msg_lab_8b4b002b_0011",
+      "requestId": "req_lab_8b4b002b_0011",
+      "thread": "main",
+      "step": 2,
+      "session": "s4",
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 200,
+        "output_tokens": 7,
+        "cache_read_input_tokens": 80,
+        "cache_creation_input_tokens": 0
+      },
+      "blocks": [
+        "text"
+      ],
+      "receivedAtMillis": 1796299526155,
+      "firstByteAtMillis": 1796299526555,
+      "finishedAtMillis": 1796299526556
+    },
+    {
+      "index": 12,
+      "messageId": "msg_lab_8b4b002b_0012",
+      "requestId": "req_lab_8b4b002b_0012",
+      "thread": "main",
+      "step": 2,
+      "session": "s2",
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 200,
+        "output_tokens": 7,
+        "cache_read_input_tokens": 80,
+        "cache_creation_input_tokens": 0
+      },
+      "blocks": [
+        "text"
+      ],
+      "receivedAtMillis": 1796299526351,
+      "firstByteAtMillis": 1796299526753,
+      "finishedAtMillis": 1796299526753
+    }
+  ],
+  "expectedGenerations": [
+    {
+      "generationId": "d18816b33bcb34338c52047685c28c77",
+      "sessionId": "6e2e6663-1536-48ad-ab30-b7e4a5aca457",
+      "session": "s4",
+      "requestId": "msg_lab_8b4b002b_0001",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 240,
+        "output": 25,
+        "cacheRead": 0,
+        "cacheCreation": 60
+      },
+      "windowStart": 1796299523262,
+      "windowEnd": 1796299523763
+    },
+    {
+      "generationId": "42d7e38cc2e9d3e08b87fbe113466cb8",
+      "sessionId": "6e2e6663-1536-48ad-ab30-b7e4a5aca457",
+      "session": "s4",
+      "requestId": "msg_lab_8b4b002b_0007",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 270,
+        "output": 26,
+        "cacheRead": 60,
+        "cacheCreation": 20
+      },
+      "windowStart": 1796299525074,
+      "windowEnd": 1796299525376
+    },
+    {
+      "generationId": "c7859149346219af76ac2bbe85f3b621",
+      "sessionId": "6e2e6663-1536-48ad-ab30-b7e4a5aca457",
+      "session": "s4",
+      "requestId": "msg_lab_8b4b002b_0011",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 280,
+        "output": 7,
+        "cacheRead": 80,
+        "cacheCreation": 0
+      },
+      "windowStart": 1796299526155,
+      "windowEnd": 1796299526556
+    },
+    {
+      "generationId": "2a0047b578b57d1dceb56de0d83bd1e0",
+      "sessionId": "470878d9-ce2d-4bef-8cee-2136acae1d59",
+      "session": "s1",
+      "requestId": "msg_lab_8b4b002b_0002",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 240,
+        "output": 25,
+        "cacheRead": 0,
+        "cacheCreation": 60
+      },
+      "windowStart": 1796299523283,
+      "windowEnd": 1796299523785
+    },
+    {
+      "generationId": "d00f13b9db3085bde084b1c7f9eb3f38",
+      "sessionId": "470878d9-ce2d-4bef-8cee-2136acae1d59",
+      "session": "s1",
+      "requestId": "msg_lab_8b4b002b_0006",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 270,
+        "output": 26,
+        "cacheRead": 60,
+        "cacheCreation": 20
+      },
+      "windowStart": 1796299525030,
+      "windowEnd": 1796299525331
+    },
+    {
+      "generationId": "8e7755c1c6f56d336cc2ab777d2a892d",
+      "sessionId": "470878d9-ce2d-4bef-8cee-2136acae1d59",
+      "session": "s1",
+      "requestId": "msg_lab_8b4b002b_0010",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 280,
+        "output": 7,
+        "cacheRead": 80,
+        "cacheCreation": 0
+      },
+      "windowStart": 1796299526110,
+      "windowEnd": 1796299526511
+    },
+    {
+      "generationId": "8a958f034780ae9e3d8d70df4756d35d",
+      "sessionId": "93267dc2-8f7f-41fb-8076-ea5f9481b533",
+      "session": "s3",
+      "requestId": "msg_lab_8b4b002b_0003",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 240,
+        "output": 25,
+        "cacheRead": 0,
+        "cacheCreation": 60
+      },
+      "windowStart": 1796299523290,
+      "windowEnd": 1796299523791
+    },
+    {
+      "generationId": "9add86287faaca360a38dd88acc54e09",
+      "sessionId": "93267dc2-8f7f-41fb-8076-ea5f9481b533",
+      "session": "s3",
+      "requestId": "msg_lab_8b4b002b_0005",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 270,
+        "output": 26,
+        "cacheRead": 60,
+        "cacheCreation": 20
+      },
+      "windowStart": 1796299524897,
+      "windowEnd": 1796299525199
+    },
+    {
+      "generationId": "5ca67f25f9854ccc3ccc0387da2497ec",
+      "sessionId": "93267dc2-8f7f-41fb-8076-ea5f9481b533",
+      "session": "s3",
+      "requestId": "msg_lab_8b4b002b_0009",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 280,
+        "output": 7,
+        "cacheRead": 80,
+        "cacheCreation": 0
+      },
+      "windowStart": 1796299526085,
+      "windowEnd": 1796299526487
+    },
+    {
+      "generationId": "e1b348f6ddbf3055202239f3a7b56df3",
+      "sessionId": "df993612-913a-4cc1-ac65-fb0bb4342d07",
+      "session": "s2",
+      "requestId": "msg_lab_8b4b002b_0004",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 240,
+        "output": 25,
+        "cacheRead": 0,
+        "cacheCreation": 60
+      },
+      "windowStart": 1796299523674,
+      "windowEnd": 1796299524177
+    },
+    {
+      "generationId": "d9190166c86cab567f62769ceee37c5f",
+      "sessionId": "df993612-913a-4cc1-ac65-fb0bb4342d07",
+      "session": "s2",
+      "requestId": "msg_lab_8b4b002b_0008",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 270,
+        "output": 26,
+        "cacheRead": 60,
+        "cacheCreation": 20
+      },
+      "windowStart": 1796299525372,
+      "windowEnd": 1796299525674
+    },
+    {
+      "generationId": "61d69aea682fc4dfb75637677cb91f36",
+      "sessionId": "df993612-913a-4cc1-ac65-fb0bb4342d07",
+      "session": "s2",
+      "requestId": "msg_lab_8b4b002b_0012",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 280,
+        "output": 7,
+        "cacheRead": 80,
+        "cacheCreation": 0
+      },
+      "windowStart": 1796299526351,
+      "windowEnd": 1796299526753
+    }
+  ],
+  "totals": {
+    "mock": {
+      "input": 3160,
+      "output": 232,
+      "cacheRead": 560,
+      "cacheCreation": 320,
+      "canonicalInput": 3160
+    },
+    "otlp": {
+      "input": 3160,
+      "output": 232,
+      "cacheRead": 560,
+      "cacheCreation": 320
+    },
+    "metrics": {
+      "input": 3160,
+      "output": 232,
+      "cacheRead": 560,
+      "cacheCreation": 320
+    },
+    "claudePrinted": {
+      "usage": {
+        "input": 3160,
+        "output": 232,
+        "cacheRead": 560,
+        "cacheCreation": 320
+      },
+      "modelUsage": {
+        "input": 3160,
+        "output": 232,
+        "cacheRead": 560,
+        "cacheCreation": 320
+      }
+    }
+  }
+}

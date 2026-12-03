@@ -1,0 +1,95 @@
+{
+  "model": "claude-sonnet-4-20250514",
+  "widgetFileName": "widget.txt",
+  "widgetContents": "synthetic lab fixture\nLAB_SECRET_NEVER_EXPORT_9f3a\n",
+  "secret": "LAB_SECRET_NEVER_EXPORT_9f3a",
+  "toolName": "Read",
+  "allowedTools": [
+    "Read"
+  ],
+  "requiredHookEvents": [
+    "SessionStart",
+    "UserPromptSubmit",
+    "PreToolUse",
+    "PostToolUse",
+    "Stop",
+    "SessionEnd"
+  ],
+  "requiredCanonicalTypes": [
+    "session.start",
+    "prompt.submitted",
+    "tool.start",
+    "tool.end",
+    "generation.start",
+    "generation.end",
+    "session.end"
+  ],
+  "id": "claude-split-response",
+  "description": "(c) Responses of several content blocks (text + two tool_use; then two text blocks), streamed with pauses between blocks: Claude Code writes one transcript record per block, all with one message id, and each response must be counted once.",
+  "finalText": "SPLIT_DONE",
+  "sessions": [
+    {
+      "turns": [
+        {
+          "prompt": "LAB_THREAD_MAIN Read widget.txt twice in parallel, then reply SPLIT_DONE."
+        }
+      ]
+    }
+  ],
+  "threads": {
+    "main": {
+      "match": "LAB_THREAD_MAIN",
+      "steps": [
+        {
+          "blocks": [
+            {
+              "type": "text",
+              "text": "Reading the widget twice."
+            },
+            {
+              "type": "tool_use",
+              "tool": "Read",
+              "input": {
+                "file_path": "${WIDGET}"
+              }
+            },
+            {
+              "type": "tool_use",
+              "tool": "Read",
+              "input": {
+                "file_path": "${WIDGET}",
+                "offset": 1
+              }
+            }
+          ],
+          "usage": {
+            "input_tokens": 410,
+            "output_tokens": 57,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 90
+          },
+          "blockDelayMs": 400
+        },
+        {
+          "blocks": [
+            {
+              "type": "text",
+              "text": "Both reads agree."
+            },
+            {
+              "type": "text",
+              "text": "SPLIT_DONE"
+            }
+          ],
+          "usage": {
+            "input_tokens": 450,
+            "output_tokens": 15,
+            "cache_read_input_tokens": 90,
+            "cache_creation_input_tokens": 0
+          },
+          "blockDelayMs": 400
+        }
+      ]
+    }
+  }
+}

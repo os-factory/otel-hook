@@ -5,9 +5,15 @@
  * token counters.
  *
  * Usage:
- *   node har-plugins/agent-lab/scripts/run-lab.mjs --provider claude-code
+ *   node har-plugins/agent-lab/scripts/run-lab.mjs --provider claude-code [--scenario <id>[,<id>]] [--write-fixtures]
  *   node har-plugins/agent-lab/scripts/run-lab.mjs --provider codex
  *   node har-plugins/agent-lab/scripts/run-lab.mjs --scenario concurrency [--only s1,s4]
+ *
+ * Claude Code runs every scenario in scripts/scenarios/claude-*.json (or the
+ * ones named) through scripts/claude-lab.mjs: per-request token generations
+ * read from Claude Code's transcript, checked against the mock's request log.
+ * `--write-fixtures` also writes each passing scenario's golden fixtures to
+ * fixtures/lab/claude-code/.
  *
  * `--scenario concurrency` runs the session-context concurrency scenarios
  * (scripts/concurrency/): many repositories, slots and agents at once, with real
@@ -17,6 +23,7 @@
  *   AGENT_LAB=0        skip (exit 0)
  *   AGENT_LAB_KEEP=1   keep the temp lab directory
  *   AGENT_LAB_PROVIDER override --provider
+ *   AGENT_LAB_REQUIRE=1 fail, rather than skip, when the host CLI is missing (CI)
  *
  * Every OTLP request is also written to <labRoot>/otlp-capture by the e2e proof
  * receiver, and the hooks run with a synthetic launcher profile (`--resource-attr`
@@ -38,6 +45,8 @@ import { decodeAllExportedLogRecords, decodeAllExportedMetrics, decodeAllExporte
 import { claudeCodeProvider } from "./providers/claude-code.mjs";
 import { codexProvider } from "./providers/codex.mjs";
 import { runConcurrencyLab } from "./concurrency/run-concurrency.mjs";
+import { CLAUDE_SCENARIO_ORDER, runClaudeScenario } from "./claude-lab.mjs";
+import { loadClaudeScenarios } from "./scenarios/claude-scenario.mjs";
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = path.resolve(PLUGIN_ROOT, "..", "..");
@@ -119,10 +128,12 @@ const run = (argv, options) =>
     });
   });
 
-const skip = (reason) => {
-  const report = { status: "skip", reason };
+/** A missing host CLI skips the lab, unless AGENT_LAB_REQUIRE=1 (CI) makes it a failure. */
+const skip = (reason, { missing = false } = {}) => {
+  const required = missing && process.env.AGENT_LAB_REQUIRE === "1";
+  const report = { status: required ? "fail" : "skip", reason };
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-  return 0;
+  return required ? 1 : 0;
 };
 
 const main = async () => {
@@ -143,18 +154,13 @@ const main = async () => {
 
   const agentBin = process.env[provider.binEnv] ?? (await which(provider.bin));
   if (agentBin === undefined) {
-    return skip(`${provider.bin} CLI not on PATH`);
+    return skip(`${provider.bin} CLI not on PATH`, { missing: true });
   }
 
-  try {
-    await access(CLI_PATH);
-  } catch {
-    log("==> building otel-hook CLI");
-    const built = await run(["npm", "run", "build"], { cwd: REPO_ROOT, env: process.env, timeoutMs: 120_000 });
-    if (built.code !== 0) {
-      process.stderr.write(built.stderr);
-      throw new Error("npm run build failed");
-    }
+  await ensureBuilt();
+
+  if (provider.id === "claude-code") {
+    return runClaude(agentBin);
   }
 
   const scenario = JSON.parse(await readFile(path.join(PLUGIN_ROOT, ...provider.scenarioRel), "utf8"));
@@ -202,12 +208,8 @@ const main = async () => {
   const hookCommand = [
     process.execPath,
     quote(WRAPPER_PATH),
-    "--mock-url",
-    quote(mock.url),
     "--hooks-jsonl",
     quote(hooksJsonl),
-    // A provider whose usage otel-hook reads itself gets no wrapper-attached usage.
-    ...(provider.usageFlag === undefined ? [] : ["--no-usage"]),
     "--",
     process.execPath,
     quote(CLI_PATH),
@@ -222,7 +224,8 @@ const main = async () => {
     // Hook-derived metrics to the default destination (issue #69); the URL is
     // derived from --endpoint (/v1/traces -> /v1/metrics).
     "--metrics",
-    ...(provider.usageFlag === undefined ? [] : [provider.usageFlag]),
+    // otel-hook reads the agent's usage itself, as a real installation does.
+    provider.usageFlag,
     "--config-file",
     quote(exporterConfigFile),
     "--state-dir",
@@ -420,6 +423,95 @@ const ensureBuilt = async () => {
       throw new Error("npm run build failed");
     }
   }
+};
+
+/** Claude Code: every token scenario (or the ones `--scenario` names), one lab directory each. */
+const runClaude = async (agentBin) => {
+  const scenarios = await loadClaudeScenarios();
+  const requested = flagValue("--scenario") ?? process.env.AGENT_LAB_SCENARIO;
+  const ids = requested === undefined ? CLAUDE_SCENARIO_ORDER : requested.split(",").map((id) => id.trim());
+  const selected = ids.map((id) => {
+    const scenario = scenarios.find((candidate) => candidate.id === id || candidate.id === `claude-${id}`);
+    if (scenario === undefined) {
+      throw new Error(`unknown Claude Code scenario "${id}" (have: ${scenarios.map((entry) => entry.id).join(", ")})`);
+    }
+    return scenario;
+  });
+  const version = await run([agentBin, "--version"], { cwd: REPO_ROOT, env: { PATH: process.env.PATH ?? "" }, timeoutMs: 30_000 });
+  const agentVersion = /\d+\.\d+\.\d+/.exec(version.stdout)?.[0];
+  const otelHookVersion = JSON.parse(await readFile(path.join(REPO_ROOT, "package.json"), "utf8")).version;
+  const writeFixtures = process.argv.includes("--write-fixtures");
+  const labRoot = await mkdtemp(path.join(tmpdir(), "otel-hook-agent-lab-claude-code-"));
+  log(`==> claude ${agentVersion ?? "(unknown version)"}, otel-hook ${String(otelHookVersion)}, ${String(selected.length)} scenario(s)`);
+
+  const results = [];
+  for (const scenario of selected) {
+    const scenarioRoot = path.join(labRoot, scenario.id);
+    await mkdir(scenarioRoot, { recursive: true });
+    const startedAt = Date.now();
+    let result;
+    try {
+      result = await runClaudeScenario({
+        scenario,
+        labRoot: scenarioRoot,
+        agentBin,
+        cliPath: CLI_PATH,
+        wrapperPath: WRAPPER_PATH,
+        repoRoot: REPO_ROOT,
+        log,
+        agentVersion,
+        otelHookVersion,
+        ...(writeFixtures ? { fixturesDir: path.join(REPO_ROOT, "fixtures", "lab", "claude-code") } : {}),
+      });
+    } catch (error) {
+      result = { scenario: scenario.id, status: "fail", error: error instanceof Error ? error.stack ?? error.message : String(error) };
+    }
+    result.millis = Date.now() - startedAt;
+    await writeFile(path.join(scenarioRoot, "report.json"), `${JSON.stringify(result, null, 2)}\n`);
+    log(`==> ${scenario.id}: ${String(result.status)} (${String(Math.round(result.millis / 1000))} s)`);
+    for (const failure of [
+      ...(result.tokens?.failures ?? []),
+      ...(result.generic?.failures ?? []),
+      ...(result.privacy?.failures ?? []),
+      ...(result.metrics?.failures ?? []),
+      ...(result.error === undefined ? [] : [result.error]),
+    ]) {
+      log(`    - ${failure}`);
+    }
+    results.push(result);
+  }
+
+  const ok = results.every((result) => result.status === "pass");
+  const summary = {
+    status: ok ? "pass" : "fail",
+    provider: "claude-code",
+    claudeCode: agentVersion,
+    otelHook: otelHookVersion,
+    labRoot,
+    scenarios: results.map((result) => ({
+      scenario: result.scenario,
+      status: result.status,
+      seconds: Math.round(result.millis / 100) / 10,
+      ...(result.tokens === undefined
+        ? {}
+        : { counts: result.tokens.counts, totals: result.tokens.totals, window: result.tokens.window }),
+      failures: [
+        ...(result.tokens?.failures ?? []),
+        ...(result.generic?.failures ?? []),
+        ...(result.privacy?.failures ?? []),
+        ...(result.metrics?.failures ?? []),
+        ...(result.error === undefined ? [] : [result.error]),
+      ],
+      ...(result.fixtures === undefined ? {} : { fixtures: result.fixtures }),
+    })),
+  };
+  await writeFile(path.join(labRoot, "report.json"), `${JSON.stringify(summary, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
+  log(`==> lab directory ${labRoot}`);
+  if (process.env.AGENT_LAB_KEEP !== "1" && process.env.CLAUDE_LIVE_LAB_KEEP !== "1" && ok) {
+    await rm(labRoot, { recursive: true, force: true });
+  }
+  return ok ? 0 : 1;
 };
 
 const runConcurrency = async () => {

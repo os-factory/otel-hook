@@ -2,15 +2,17 @@
 /**
  * Wrapping harness around `otel-hook run` for the agent live lab.
  *
- * Some hosts (Claude Code 2.1.x) do not put token counters on hook stdin
- * (docs/claude-code-usage-contract.md). This process:
+ * It decorates nothing: otel-hook reads token usage itself, the way a real
+ * installation does (`--claude-transcript-usage` for Claude Code,
+ * `--codex-rollout-usage` for Codex). This process only:
  *
  * 1. Reads the hook payload.
- * 2. Records the event name (never prompt/tool content) to a lab dump.
- * 3. On Stop, attaches the mock's last `usage` object if the host sent none
- *    (not with `--no-usage`: the lab then checks otel-hook's own usage read,
- *    e.g. `--codex-rollout-usage`).
- * 4. Exec's `otel-hook run` with the (possibly decorated) payload on stdin.
+ * 2. Records the event name (never prompt/tool content) to a lab dump, and
+ *    whether the host put usage on the payload itself.
+ * 3. With `--payloads-dir <dir>`, keeps each raw stop payload (`Stop`,
+ *    `StopFailure`, `SubagentStop`) so the lab can deliver it again and check
+ *    that nothing is counted twice. Those files stay in the lab directory.
+ * 4. Exec's `otel-hook run` with the payload on stdin, unchanged.
  *
  * With `--gate-dir <dir>` (the concurrency scenarios), each hook first drops an
  * `arrived` marker naming its session and event, and a hook whose event has a
@@ -18,6 +20,9 @@
  * `<session-id>.<event>.release` before it forwards. That is how the lab runs a
  * harness command at a precise point of a live session (bind a session that
  * just started, move a session to another slot between two tool hooks).
+ *
+ * Earlier versions of the lab copied the mock's last usage onto the stop
+ * (`--mock-url`); no real installation takes that path, so the lab no longer does.
  *
  * Fail-open: any wrapper error still forwards the original payload so the
  * host agent is not blocked.
@@ -67,14 +72,6 @@ const eventNameOf = (payload) => {
   return "unknown";
 };
 
-const fetchLastUsage = async (mockUrl) => {
-  const response = await fetch(`${mockUrl.replace(/\/+$/, "")}/last-usage`);
-  if (!response.ok) {
-    throw new Error(`last-usage HTTP ${String(response.status)}`);
-  }
-  return await response.json();
-};
-
 const dumpHook = async (dumpPath, entry) => {
   await mkdir(path.dirname(dumpPath), { recursive: true });
   await appendFile(dumpPath, `${JSON.stringify(entry)}\n`);
@@ -108,9 +105,9 @@ const parseFlag = (name) => {
 
 const otelArgv = process.argv.slice(dashDash + 1);
 const dumpPath = parseFlag("--hooks-jsonl") ?? process.env.OTEL_HOOK_LAB_HOOKS_JSONL;
-const noUsage = process.argv.slice(2, dashDash).includes("--no-usage");
-const mockUrl = noUsage ? undefined : (parseFlag("--mock-url") ?? process.env.OTEL_HOOK_LAB_MOCK_URL);
 const gateDir = parseFlag("--gate-dir");
+const payloadsDir = parseFlag("--payloads-dir");
+const STOP_EVENTS = new Set(["Stop", "StopFailure", "SubagentStop"]);
 
 const GATE_POLL_MILLIS = 25;
 const GATE_MAX_WAIT_MILLIS = 25_000;
@@ -163,33 +160,24 @@ try {
 
 const eventName = eventNameOf(payload);
 const hadUsage = payloadHasUsage(payload);
-let attached = false;
-let decorated = raw;
 
 const dump = {
   hook_event_name: eventName,
   had_usage_before_wrapper: hadUsage,
-  usage_attached: false,
   ...(typeof payload.tool_name === "string" ? { tool_name: payload.tool_name } : {}),
   ...(typeof payload.session_id === "string" ? { session_id: payload.session_id } : {}),
+  ...(typeof payload.agent_id === "string" ? { agent_id: payload.agent_id } : {}),
 };
 
-try {
-  const isStop = eventName === "Stop" || eventName === "StopFailure" || eventName === "SessionEnd";
-  if (isStop && !hadUsage && typeof mockUrl === "string" && mockUrl.length > 0) {
-    const usage = await fetchLastUsage(mockUrl);
-    const record = asRecord(payload) ?? {};
-    record.usage = usage;
-    const message = asRecord(record.message) ?? {};
-    message.usage = usage;
-    record.message = message;
-    decorated = JSON.stringify(record);
-    attached = true;
-    dump.usage_attached = true;
-    dump.attached_usage = usage;
+if (typeof payloadsDir === "string" && STOP_EVENTS.has(eventName)) {
+  try {
+    await mkdir(payloadsDir, { recursive: true });
+    const name = `${String(Date.now())}-${String(process.pid)}-${eventName}.json`;
+    await writeFile(path.join(payloadsDir, name), raw);
+    dump.payload_file = name;
+  } catch (error) {
+    dump.wrapper_error = error instanceof Error ? error.name : "unknown";
   }
-} catch (error) {
-  dump.wrapper_error = error instanceof Error ? error.name : "unknown";
 }
 
 if (typeof payload?.session_id === "string") {
@@ -205,4 +193,4 @@ if (typeof dumpPath === "string" && dumpPath.length > 0) {
   }
 }
 
-process.exit(await forward(otelArgv, attached ? decorated : raw, {}));
+process.exit(await forward(otelArgv, raw, {}));
