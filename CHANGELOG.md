@@ -1,3 +1,10 @@
+# [0.15.0](https://github.com/os-factory/otel-hook/compare/v0.14.2...v0.15.0) (2026-12-03)
+
+
+### Features
+
+* **claude:** export transcript usage per model request, at the time it ran ([#82](https://github.com/os-factory/otel-hook/issues/82)) ([#83](https://github.com/os-factory/otel-hook/issues/83)) ([c443262](https://github.com/os-factory/otel-hook/commit/c443262870daf89533a529eeea5dcac51804bcd0))
+
 ## [0.14.2](https://github.com/os-factory/otel-hook/compare/v0.14.1...v0.14.2) (2026-12-02)
 
 
