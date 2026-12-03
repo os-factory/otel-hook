@@ -1,3 +1,10 @@
+## [0.15.1](https://github.com/os-factory/otel-hook/compare/v0.15.0...v0.15.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **claude:** don't count a forked session's copied history; agent lab checks tokens per request ([#84](https://github.com/os-factory/otel-hook/issues/84)) ([05aacd4](https://github.com/os-factory/otel-hook/commit/05aacd4f7fee773d8024bb3bb57c72e28d21ef90))
+
 # [0.15.0](https://github.com/os-factory/otel-hook/compare/v0.14.2...v0.15.0) (2026-12-03)
 
 
