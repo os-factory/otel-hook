@@ -110,6 +110,52 @@ jobs:
       - name: Test (unit, e2e, parity, packaging)
         run: npm test
 
+  # The agent lab against a real Claude Code CLI, offline: every model request
+  # goes to the lab's scripted mock (ANTHROPIC_BASE_URL on 127.0.0.1, a dummy
+  # key, the child's environment built from nothing), and every scenario checks
+  # otel-hook's per-request token generations against the mock's request log.
+  # The CLI version is pinned so a Claude Code release cannot fail a PR; the
+  # nightly workflow (agent-lab-nightly.yml) runs the same lab on the latest.
+  agent-lab-claude:
+    name: agent lab (claude code ${{ matrix.claude-code }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        claude-code: ["2.1.335"]
+    env:
+      AGENT_LAB_KEEP: "1"
+      AGENT_LAB_REQUIRE: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Install Claude Code ${{ matrix.claude-code }}
+        run: |
+          npm install --global "@anthropic-ai/claude-code@${{ matrix.claude-code }}"
+          claude --version
+      - name: Run the Claude Code lab (mocked model, no network calls to a model)
+        # The lab directory goes under the runner's temp dir, for the artifact.
+        run: |
+          export TMPDIR="$RUNNER_TEMP/agent-lab"
+          mkdir -p "$TMPDIR"
+          npm run lab:claude
+      - name: Keep the lab directory
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-lab-claude-code-${{ matrix.claude-code }}
+          path: ${{ runner.temp }}/agent-lab/otel-hook-agent-lab-*
+          retention-days: 7
+
   package-contents:
     name: package contents guard
     runs-on: ubuntu-latest

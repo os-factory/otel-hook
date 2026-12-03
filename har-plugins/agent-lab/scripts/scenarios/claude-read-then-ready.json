@@ -1,45 +1,12 @@
 {
-  "id": "claude-read-then-ready",
-  "providerId": "claude-code",
-  "prompt": "Read the file widget.txt in this workspace using the Read tool. After you have read it, reply with only the word READY.",
+  "model": "claude-sonnet-4-20250514",
   "widgetFileName": "widget.txt",
   "widgetContents": "synthetic lab fixture\nLAB_SECRET_NEVER_EXPORT_9f3a\n",
   "secret": "LAB_SECRET_NEVER_EXPORT_9f3a",
   "toolName": "Read",
-  "finalText": "READY",
-  "model": "claude-sonnet-4-20250514",
-  "usage": {
-    "toolTurn": {
-      "input_tokens": 100,
-      "output_tokens": 24,
-      "cache_read_input_tokens": 0,
-      "cache_creation_input_tokens": 16
-    },
-    "finalTurn": {
-      "input_tokens": 120,
-      "output_tokens": 8,
-      "cache_read_input_tokens": 80,
-      "cache_creation_input_tokens": 0
-    }
-  },
-  "canonicalStopUsage": {
-    "temporality": "delta",
-    "inputTokens": 200,
-    "cachedInputTokens": 80,
-    "cacheCreationInputTokens": 0,
-    "cacheCreationAccounting": "included-in-input",
-    "outputTokens": 8,
-    "reasoningOutputTokens": 0,
-    "uncachedInputTokens": 120,
-    "totalTokens": 208,
-    "providerTotalAgreement": "unreported"
-  },
-  "agentPrintUsage": {
-    "input_tokens": 220,
-    "output_tokens": 32,
-    "cache_read_input_tokens": 80,
-    "cache_creation_input_tokens": 16
-  },
+  "allowedTools": [
+    "Read"
+  ],
   "requiredHookEvents": [
     "SessionStart",
     "UserPromptSubmit",
@@ -56,5 +23,55 @@
     "generation.start",
     "generation.end",
     "session.end"
-  ]
+  ],
+  "id": "claude-read-then-ready",
+  "description": "One turn, two requests: a Read, then the answer. The original lab scenario, now on the transcript path.",
+  "finalText": "READY",
+  "sessions": [
+    {
+      "turns": [
+        {
+          "prompt": "LAB_THREAD_MAIN Read the file widget.txt in this workspace using the Read tool. After you have read it, reply with only the word READY."
+        }
+      ]
+    }
+  ],
+  "threads": {
+    "main": {
+      "match": "LAB_THREAD_MAIN",
+      "steps": [
+        {
+          "blocks": [
+            {
+              "type": "tool_use",
+              "tool": "Read",
+              "input": {
+                "file_path": "${WIDGET}"
+              }
+            }
+          ],
+          "usage": {
+            "input_tokens": 100,
+            "output_tokens": 24,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 16
+          }
+        },
+        {
+          "blocks": [
+            {
+              "type": "text",
+              "text": "READY"
+            }
+          ],
+          "usage": {
+            "input_tokens": 120,
+            "output_tokens": 8,
+            "cache_read_input_tokens": 80,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ]
+    }
+  }
 }

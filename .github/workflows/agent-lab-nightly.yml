@@ -1,0 +1,65 @@
+name: Agent lab (nightly)
+
+# The Claude Code agent lab against the latest Claude Code release, every
+# night: the CI job pins a version so a new release cannot fail a PR; this one
+# tells us the morning after a release changes what the transcript says, how
+# a subagent runs, or how a resumed session is written.
+#
+# Offline like the CI job: Claude Code talks only to the lab's scripted mock on
+# 127.0.0.1, with a dummy key, and no secret is available to this workflow.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      claude-code:
+        description: "@anthropic-ai/claude-code version or dist-tag"
+        required: false
+        default: latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-lab-nightly
+  cancel-in-progress: true
+
+jobs:
+  claude-code:
+    name: agent lab (claude code ${{ inputs.claude-code || 'latest' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AGENT_LAB_KEEP: "1"
+      AGENT_LAB_REQUIRE: "1"
+      CLAUDE_CODE_SPEC: ${{ inputs.claude-code || 'latest' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Install Claude Code
+        run: |
+          npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_SPEC}"
+          claude --version
+      - name: Run the Claude Code lab (mocked model, no network calls to a model)
+        # The lab directory goes under the runner's temp dir, for the artifact.
+        run: |
+          export TMPDIR="$RUNNER_TEMP/agent-lab"
+          mkdir -p "$TMPDIR"
+          npm run lab:claude
+      - name: Keep the lab directory
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-lab-claude-code-nightly
+          path: ${{ runner.temp }}/agent-lab/otel-hook-agent-lab-*
+          retention-days: 14

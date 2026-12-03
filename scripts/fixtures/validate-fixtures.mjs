@@ -31,6 +31,10 @@ const FIXTURE_ROOTS = [
   // Provider contract fixtures: the shape a provider's protocol was confirmed to
   // have, with invented values. Their sidecars carry providerVersionObserved.
   path.join(REPO_ROOT, "fixtures", "contracts"),
+  // Agent lab captures: real otel-hook output from a host agent run against the
+  // lab's scripted mock (har-plugins/agent-lab, `--write-fixtures`), with the
+  // mock's request log beside each.
+  path.join(REPO_ROOT, "fixtures", "lab"),
 ];
 
 const REQUIRED_FIELDS = [

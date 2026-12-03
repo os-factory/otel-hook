@@ -25,7 +25,7 @@ export const STALE_RESOURCE = Object.freeze({
   "vcs.repository.url.full": "https://example.invalid/stale-env.git",
 });
 
-export const otelHookArgs = ({ provider, collector, stateDir, sessionsDir, configFile, withContext = true }) => [
+export const otelHookArgs = ({ provider, collector, stateDir, sessionsDir, configFile, usageFlag, withContext = true }) => [
   "run",
   "--provider",
   provider,
@@ -35,6 +35,9 @@ export const otelHookArgs = ({ provider, collector, stateDir, sessionsDir, confi
   "--logs-endpoint",
   collector.logsUrl,
   "--metrics",
+  // The agent's own usage read, as a real installation turns it on
+  // (`--claude-transcript-usage`, `--codex-rollout-usage`).
+  ...(usageFlag === undefined ? [] : [usageFlag]),
   ...(configFile === undefined ? [] : ["--config-file", configFile]),
   "--state-dir",
   stateDir,
@@ -120,8 +123,6 @@ export const runAgentSession = async (ctx, options) => {
   const hookCommand = [
     process.execPath,
     quote(ctx.wrapperPath),
-    "--mock-url",
-    quote(mock.url),
     "--hooks-jsonl",
     quote(hooksJsonl),
     "--gate-dir",
@@ -135,6 +136,7 @@ export const runAgentSession = async (ctx, options) => {
       stateDir: ctx.stateDir,
       sessionsDir: ctx.sessionsDir,
       configFile: options.configFile,
+      usageFlag: provider.usageFlag,
     }).map(quote),
   ].join(" ");
 
@@ -217,6 +219,8 @@ export const runAgentSession = async (ctx, options) => {
     endedAt,
     millis: endedAt - startedAt,
     hookEvents: hooks.map((hook) => hook.hook_event_name),
+    // The mock's request log: what this session's request generations must be.
+    served: mock.served ?? [],
     stderrTail: agent.stderr.slice(-1500),
   };
 };

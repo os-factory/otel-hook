@@ -1,0 +1,117 @@
+{
+  "model": "claude-sonnet-4-20250514",
+  "widgetFileName": "widget.txt",
+  "widgetContents": "synthetic lab fixture\nLAB_SECRET_NEVER_EXPORT_9f3a\n",
+  "secret": "LAB_SECRET_NEVER_EXPORT_9f3a",
+  "toolName": "Read",
+  "allowedTools": [
+    "Read"
+  ],
+  "requiredHookEvents": [
+    "SessionStart",
+    "UserPromptSubmit",
+    "PreToolUse",
+    "PostToolUse",
+    "Stop",
+    "SessionEnd"
+  ],
+  "requiredCanonicalTypes": [
+    "session.start",
+    "prompt.submitted",
+    "tool.start",
+    "tool.end",
+    "generation.start",
+    "generation.end",
+    "session.end"
+  ],
+  "id": "claude-resume-fork",
+  "description": "(d) A second turn that forks the session: `claude -p --resume <session> --fork-session`. The fork's transcript starts with a copy of the first turn; its Stop must report only the fork's own requests, under the fork's session id.",
+  "finalText": "SECOND_DONE",
+  "sessions": [
+    {
+      "turns": [
+        {
+          "prompt": "LAB_THREAD_MAIN Read widget.txt with the Read tool, then reply FIRST_DONE."
+        },
+        {
+          "prompt": "Read widget.txt again, then reply SECOND_DONE.",
+          "resume": true,
+          "fork": true
+        }
+      ]
+    }
+  ],
+  "threads": {
+    "main": {
+      "match": "LAB_THREAD_MAIN",
+      "steps": [
+        {
+          "blocks": [
+            {
+              "type": "tool_use",
+              "tool": "Read",
+              "input": {
+                "file_path": "${WIDGET}"
+              }
+            }
+          ],
+          "usage": {
+            "input_tokens": 120,
+            "output_tokens": 20,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 40
+          },
+          "delayMs": 200
+        },
+        {
+          "blocks": [
+            {
+              "type": "text",
+              "text": "FIRST_DONE"
+            }
+          ],
+          "usage": {
+            "input_tokens": 130,
+            "output_tokens": 7,
+            "cache_read_input_tokens": 40,
+            "cache_creation_input_tokens": 0
+          },
+          "delayMs": 200
+        },
+        {
+          "blocks": [
+            {
+              "type": "tool_use",
+              "tool": "Read",
+              "input": {
+                "file_path": "${WIDGET}"
+              }
+            }
+          ],
+          "usage": {
+            "input_tokens": 140,
+            "output_tokens": 21,
+            "cache_read_input_tokens": 40,
+            "cache_creation_input_tokens": 30
+          },
+          "delayMs": 200
+        },
+        {
+          "blocks": [
+            {
+              "type": "text",
+              "text": "SECOND_DONE"
+            }
+          ],
+          "usage": {
+            "input_tokens": 150,
+            "output_tokens": 8,
+            "cache_read_input_tokens": 70,
+            "cache_creation_input_tokens": 0
+          },
+          "delayMs": 200
+        }
+      ]
+    }
+  }
+}

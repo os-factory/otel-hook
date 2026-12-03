@@ -1,0 +1,123 @@
+{
+  "model": "claude-sonnet-4-20250514",
+  "widgetFileName": "widget.txt",
+  "widgetContents": "synthetic lab fixture\nLAB_SECRET_NEVER_EXPORT_9f3a\n",
+  "secret": "LAB_SECRET_NEVER_EXPORT_9f3a",
+  "toolName": "Read",
+  "allowedTools": [
+    "Read",
+    "Agent",
+    "Task"
+  ],
+  "requiredHookEvents": [
+    "SessionStart",
+    "UserPromptSubmit",
+    "PreToolUse",
+    "PostToolUse",
+    "Stop",
+    "SessionEnd",
+    "SubagentStop"
+  ],
+  "requiredCanonicalTypes": [
+    "session.start",
+    "prompt.submitted",
+    "tool.start",
+    "tool.end",
+    "generation.start",
+    "generation.end",
+    "session.end"
+  ],
+  "id": "claude-subagent",
+  "description": "(b) The parent delegates to a foreground subagent with the Agent tool (run_in_background: false); the subagent reads the widget and reports. Parent and subagent requests are each counted once: the parent's at Stop, the subagent's at SubagentStop.",
+  "finalText": "DELEGATED_DONE",
+  "sessions": [
+    {
+      "turns": [
+        {
+          "prompt": "LAB_THREAD_MAIN Ask a general-purpose subagent to read widget.txt, then reply DELEGATED_DONE."
+        }
+      ]
+    }
+  ],
+  "threads": {
+    "main": {
+      "match": "LAB_THREAD_MAIN",
+      "steps": [
+        {
+          "blocks": [
+            {
+              "type": "tool_use",
+              "tool": "Agent",
+              "input": {
+                "description": "Read the widget",
+                "prompt": "LAB_THREAD_SUB Read the file ${WIDGET} with the Read tool and report SUB_DONE.",
+                "subagent_type": "general-purpose",
+                "run_in_background": false
+              }
+            }
+          ],
+          "usage": {
+            "input_tokens": 300,
+            "output_tokens": 40,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 120
+          },
+          "delayMs": 300
+        },
+        {
+          "blocks": [
+            {
+              "type": "text",
+              "text": "DELEGATED_DONE"
+            }
+          ],
+          "usage": {
+            "input_tokens": 340,
+            "output_tokens": 9,
+            "cache_read_input_tokens": 420,
+            "cache_creation_input_tokens": 0
+          },
+          "delayMs": 300
+        }
+      ]
+    },
+    "sub": {
+      "match": "LAB_THREAD_SUB",
+      "steps": [
+        {
+          "blocks": [
+            {
+              "type": "tool_use",
+              "tool": "Read",
+              "input": {
+                "file_path": "${WIDGET}"
+              }
+            }
+          ],
+          "usage": {
+            "input_tokens": 150,
+            "output_tokens": 22,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 64
+          },
+          "delayMs": 500
+        },
+        {
+          "blocks": [
+            {
+              "type": "text",
+              "text": "SUB_DONE"
+            }
+          ],
+          "usage": {
+            "input_tokens": 170,
+            "output_tokens": 6,
+            "cache_read_input_tokens": 64,
+            "cache_creation_input_tokens": 0
+          },
+          "delayMs": 400
+        }
+      ]
+    }
+  }
+}

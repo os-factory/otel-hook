@@ -138,9 +138,21 @@ const timestampOf = (record: Record<string, unknown>): number | undefined => {
 const isOfThread = (record: Record<string, unknown>, agentId: string | undefined): boolean =>
   agentId === undefined ? record.isSidechain !== true : isRecordOfAgent(record, agentId);
 
+/**
+ * Whether a record is a copy of another session's request. A forked session
+ * (`claude --resume <id> --fork-session`) starts its transcript with the
+ * history of the session it forked, every copied assistant record keeping
+ * `requestSessionId`, the session that made the request, beside its own new
+ * `sessionId`. That request was made, and reported, by the other session.
+ */
+const isCopiedFromAnotherSession = (record: Record<string, unknown>): boolean =>
+  typeof record.requestSessionId === "string" &&
+  typeof record.sessionId === "string" &&
+  record.requestSessionId !== record.sessionId;
+
 const assistantOf = (record: Record<string, unknown>): AssistantRecord | undefined => {
   const message = asRecord(record.message);
-  if (message === undefined || message.model === SYNTHETIC_MODEL) {
+  if (message === undefined || message.model === SYNTHETIC_MODEL || isCopiedFromAnotherSession(record)) {
     return undefined;
   }
   const model =

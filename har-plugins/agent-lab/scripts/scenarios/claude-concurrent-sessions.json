@@ -1,0 +1,98 @@
+{
+  "model": "claude-sonnet-4-20250514",
+  "widgetFileName": "widget.txt",
+  "widgetContents": "synthetic lab fixture\nLAB_SECRET_NEVER_EXPORT_9f3a\n",
+  "secret": "LAB_SECRET_NEVER_EXPORT_9f3a",
+  "toolName": "Read",
+  "allowedTools": [
+    "Read"
+  ],
+  "requiredHookEvents": [
+    "SessionStart",
+    "UserPromptSubmit",
+    "PreToolUse",
+    "PostToolUse",
+    "Stop",
+    "SessionEnd"
+  ],
+  "requiredCanonicalTypes": [
+    "session.start",
+    "prompt.submitted",
+    "tool.start",
+    "tool.end",
+    "generation.start",
+    "generation.end",
+    "session.end"
+  ],
+  "id": "claude-concurrent-sessions",
+  "description": "(f) Four `claude -p` sessions at once, sharing one mock, one collector and one otel-hook state directory: each session's generations are exactly its own requests.",
+  "finalText": "PARALLEL_DONE",
+  "parallelSessions": 4,
+  "sessions": [
+    {
+      "turns": [
+        {
+          "prompt": "LAB_THREAD_MAIN LAB_SESSION_${SESSION} Read widget.txt twice with the Read tool, then reply PARALLEL_DONE."
+        }
+      ]
+    }
+  ],
+  "threads": {
+    "main": {
+      "match": "LAB_THREAD_MAIN",
+      "steps": [
+        {
+          "blocks": [
+            {
+              "type": "tool_use",
+              "tool": "Read",
+              "input": {
+                "file_path": "${WIDGET}"
+              }
+            }
+          ],
+          "usage": {
+            "input_tokens": 180,
+            "output_tokens": 25,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 60
+          },
+          "delayMs": 500
+        },
+        {
+          "blocks": [
+            {
+              "type": "tool_use",
+              "tool": "Read",
+              "input": {
+                "file_path": "${WIDGET}"
+              }
+            }
+          ],
+          "usage": {
+            "input_tokens": 190,
+            "output_tokens": 26,
+            "cache_read_input_tokens": 60,
+            "cache_creation_input_tokens": 20
+          },
+          "delayMs": 300
+        },
+        {
+          "blocks": [
+            {
+              "type": "text",
+              "text": "PARALLEL_DONE"
+            }
+          ],
+          "usage": {
+            "input_tokens": 200,
+            "output_tokens": 7,
+            "cache_read_input_tokens": 80,
+            "cache_creation_input_tokens": 0
+          },
+          "delayMs": 400
+        }
+      ]
+    }
+  }
+}

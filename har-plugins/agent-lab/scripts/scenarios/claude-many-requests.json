@@ -1,0 +1,87 @@
+{
+  "model": "claude-sonnet-4-20250514",
+  "widgetFileName": "widget.txt",
+  "widgetContents": "synthetic lab fixture\nLAB_SECRET_NEVER_EXPORT_9f3a\n",
+  "secret": "LAB_SECRET_NEVER_EXPORT_9f3a",
+  "toolName": "Read",
+  "allowedTools": [
+    "Read"
+  ],
+  "requiredHookEvents": [
+    "SessionStart",
+    "UserPromptSubmit",
+    "PreToolUse",
+    "PostToolUse",
+    "Stop",
+    "SessionEnd"
+  ],
+  "requiredCanonicalTypes": [
+    "session.start",
+    "prompt.submitted",
+    "tool.start",
+    "tool.end",
+    "generation.start",
+    "generation.end",
+    "session.end"
+  ],
+  "id": "claude-many-requests",
+  "description": "(e) One turn of 131 requests (130 Read round trips, then the answer): more than the 128 request generations one stop reports, so consecutive requests are merged in pairs, every token kept.",
+  "finalText": "MANY_DONE",
+  "timeoutMs": 900000,
+  "sessions": [
+    {
+      "turns": [
+        {
+          "prompt": "LAB_THREAD_MAIN Read widget.txt 130 times with the Read tool, then reply MANY_DONE."
+        }
+      ]
+    }
+  ],
+  "threads": {
+    "main": {
+      "match": "LAB_THREAD_MAIN",
+      "steps": [
+        {
+          "repeat": 130,
+          "step": {
+            "blocks": [
+              {
+                "type": "tool_use",
+                "tool": "Read",
+                "input": {
+                  "file_path": "${WIDGET}"
+                }
+              }
+            ],
+            "usage": {
+              "input_tokens": 50,
+              "output_tokens": 10,
+              "cache_read_input_tokens": 100,
+              "cache_creation_input_tokens": 5
+            }
+          },
+          "usageStep": {
+            "input_tokens": 1,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 10,
+            "cache_creation_input_tokens": 1
+          }
+        },
+        {
+          "blocks": [
+            {
+              "type": "text",
+              "text": "MANY_DONE"
+            }
+          ],
+          "usage": {
+            "input_tokens": 400,
+            "output_tokens": 9,
+            "cache_read_input_tokens": 1500,
+            "cache_creation_input_tokens": 0
+          }
+        }
+      ]
+    }
+  }
+}

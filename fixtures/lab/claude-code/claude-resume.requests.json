@@ -1,0 +1,249 @@
+{
+  "format": "otel-hook.lab-requests/v1",
+  "scenario": "claude-resume",
+  "description": "(d) Two turns of one session: `claude -p` then `claude -p --resume <session>`. The second process's Stop reports only the second turn's requests.",
+  "producer": {
+    "otelHook": "0.15.0",
+    "claudeCode": "2.1.335"
+  },
+  "usageFold": "OTLP gen_ai.usage.input_tokens = input_tokens + cache_read_input_tokens + cache_creation_input_tokens (docs/claude-code-usage-contract.md, finding 2)",
+  "sessions": [
+    {
+      "tag": "s1",
+      "sessionId": "f778bffe-ce12-4854-89b1-6c8a0d42f3ff",
+      "turns": [
+        {
+          "resume": false,
+          "startedAtMillis": 1796299511192,
+          "endedAtMillis": 1796299513510,
+          "claudePrinted": {
+            "usage": {
+              "input_tokens": 250,
+              "output_tokens": 27,
+              "cache_read_input_tokens": 40,
+              "cache_creation_input_tokens": 40
+            },
+            "modelUsage": {
+              "input_tokens": 250,
+              "output_tokens": 27,
+              "cache_read_input_tokens": 40,
+              "cache_creation_input_tokens": 40
+            },
+            "models": [
+              "claude-sonnet-4-20250514"
+            ]
+          }
+        },
+        {
+          "resume": true,
+          "startedAtMillis": 1796299513511,
+          "endedAtMillis": 1796299515906,
+          "claudePrinted": {
+            "usage": {
+              "input_tokens": 290,
+              "output_tokens": 29,
+              "cache_read_input_tokens": 110,
+              "cache_creation_input_tokens": 30
+            },
+            "modelUsage": {
+              "input_tokens": 540,
+              "output_tokens": 56,
+              "cache_read_input_tokens": 150,
+              "cache_creation_input_tokens": 70
+            },
+            "models": [
+              "claude-sonnet-4-20250514"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "index": 1,
+      "messageId": "msg_lab_4fbafa31_0001",
+      "requestId": "req_lab_4fbafa31_0001",
+      "thread": "main",
+      "step": 0,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 120,
+        "output_tokens": 20,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 40
+      },
+      "blocks": [
+        "tool_use:Read"
+      ],
+      "receivedAtMillis": 1796299511986,
+      "firstByteAtMillis": 1796299512188,
+      "finishedAtMillis": 1796299512188
+    },
+    {
+      "index": 2,
+      "messageId": "msg_lab_4fbafa31_0002",
+      "requestId": "req_lab_4fbafa31_0002",
+      "thread": "main",
+      "step": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 130,
+        "output_tokens": 7,
+        "cache_read_input_tokens": 40,
+        "cache_creation_input_tokens": 0
+      },
+      "blocks": [
+        "text"
+      ],
+      "receivedAtMillis": 1796299512770,
+      "firstByteAtMillis": 1796299512971,
+      "finishedAtMillis": 1796299512971
+    },
+    {
+      "index": 3,
+      "messageId": "msg_lab_4fbafa31_0003",
+      "requestId": "req_lab_4fbafa31_0003",
+      "thread": "main",
+      "step": 2,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 140,
+        "output_tokens": 21,
+        "cache_read_input_tokens": 40,
+        "cache_creation_input_tokens": 30
+      },
+      "blocks": [
+        "tool_use:Read"
+      ],
+      "receivedAtMillis": 1796299514381,
+      "firstByteAtMillis": 1796299514583,
+      "finishedAtMillis": 1796299514584
+    },
+    {
+      "index": 4,
+      "messageId": "msg_lab_4fbafa31_0004",
+      "requestId": "req_lab_4fbafa31_0004",
+      "thread": "main",
+      "step": 3,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input_tokens": 150,
+        "output_tokens": 8,
+        "cache_read_input_tokens": 70,
+        "cache_creation_input_tokens": 0
+      },
+      "blocks": [
+        "text"
+      ],
+      "receivedAtMillis": 1796299515156,
+      "firstByteAtMillis": 1796299515358,
+      "finishedAtMillis": 1796299515358
+    }
+  ],
+  "expectedGenerations": [
+    {
+      "generationId": "d7e91ff95e50ed37f9c5fa3f8b6b26a5",
+      "sessionId": "f778bffe-ce12-4854-89b1-6c8a0d42f3ff",
+      "session": "s1",
+      "requestId": "msg_lab_4fbafa31_0001",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 160,
+        "output": 20,
+        "cacheRead": 0,
+        "cacheCreation": 40
+      },
+      "windowStart": 1796299511986,
+      "windowEnd": 1796299512188
+    },
+    {
+      "generationId": "bbc6f66664fd8fbf7ba354914502fccb",
+      "sessionId": "f778bffe-ce12-4854-89b1-6c8a0d42f3ff",
+      "session": "s1",
+      "requestId": "msg_lab_4fbafa31_0002",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 170,
+        "output": 7,
+        "cacheRead": 40,
+        "cacheCreation": 0
+      },
+      "windowStart": 1796299512770,
+      "windowEnd": 1796299512971
+    },
+    {
+      "generationId": "57c7666a610909d32c326cf778f7a179",
+      "sessionId": "f778bffe-ce12-4854-89b1-6c8a0d42f3ff",
+      "session": "s1",
+      "requestId": "msg_lab_4fbafa31_0003",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 210,
+        "output": 21,
+        "cacheRead": 40,
+        "cacheCreation": 30
+      },
+      "windowStart": 1796299514381,
+      "windowEnd": 1796299514584
+    },
+    {
+      "generationId": "a70c27688935614d1bc2fbfabdcaa323",
+      "sessionId": "f778bffe-ce12-4854-89b1-6c8a0d42f3ff",
+      "session": "s1",
+      "requestId": "msg_lab_4fbafa31_0004",
+      "kind": "turn",
+      "merged": 1,
+      "model": "claude-sonnet-4-20250514",
+      "usage": {
+        "input": 220,
+        "output": 8,
+        "cacheRead": 70,
+        "cacheCreation": 0
+      },
+      "windowStart": 1796299515156,
+      "windowEnd": 1796299515358
+    }
+  ],
+  "totals": {
+    "mock": {
+      "input": 760,
+      "output": 56,
+      "cacheRead": 150,
+      "cacheCreation": 70,
+      "canonicalInput": 760
+    },
+    "otlp": {
+      "input": 760,
+      "output": 56,
+      "cacheRead": 150,
+      "cacheCreation": 70
+    },
+    "metrics": {
+      "input": 760,
+      "output": 56,
+      "cacheRead": 150,
+      "cacheCreation": 70
+    },
+    "claudePrinted": {
+      "usage": {
+        "input": 430,
+        "output": 29,
+        "cacheRead": 110,
+        "cacheCreation": 30
+      },
+      "modelUsage": {
+        "input": 760,
+        "output": 56,
+        "cacheRead": 150,
+        "cacheCreation": 70
+      }
+    }
+  }
+}

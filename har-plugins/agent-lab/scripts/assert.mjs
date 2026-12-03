@@ -3,6 +3,9 @@
  * Assert a provider live-lab run: hook coverage, OTLP canonical events, frozen
  * tokens, and the privacy default (synthetic secret never leaves the process).
  *
+ * Codex checks its tokens here (`canonicalStopUsage`). Claude Code checks them
+ * per request in claude-tokens.mjs and uses this module for the rest.
+ *
  * Provider-specific hook names and usage contracts live on the scenario, not
  * in this checker.
  */
@@ -82,13 +85,11 @@ export const assertLab = (input) => {
   expect(stopHooks.length > 0, `wrapper dump has no ${stopName} event`);
   const stop = stopHooks.at(-1);
   if (stop?.had_usage_before_wrapper === true) {
-    notes.push(`${stopName} already carried usage; wrapper did not inject`);
-  } else if (stop?.usage_attached === true) {
-    notes.push(input.provider?.usageContract ?? `wrapper attached mock last-usage onto ${stopName}`);
+    notes.push(`${stopName} already carried usage on hook stdin`);
   } else if (stop !== undefined && input.provider?.usageFlag !== undefined) {
     notes.push(input.provider.usageContract ?? `otel-hook read usage itself (${input.provider.usageFlag})`);
   } else if (stop !== undefined) {
-    notes.push(`${stopName} had no usage and the wrapper did not attach any; token assertion will fail`);
+    notes.push(`${stopName} had no usage and otel-hook was not asked to read any; token assertion will fail`);
   }
 
   const generation = [...spans].reverse().find((span) => String(span.name).startsWith("generation"));
@@ -136,9 +137,7 @@ export const assertLab = (input) => {
       stopUsageSource:
         stop?.had_usage_before_wrapper === true
           ? "agent"
-          : stop?.usage_attached === true
-            ? "wrapper"
-            : input.provider?.usageFlag !== undefined
+          : input.provider?.usageFlag !== undefined
               ? `otel-hook ${input.provider.usageFlag}`
               : "absent",
       generationUsage: generation === undefined ? null : generation.attributes,
