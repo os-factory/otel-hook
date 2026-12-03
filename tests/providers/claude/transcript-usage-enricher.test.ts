@@ -1,6 +1,8 @@
 /**
- * `providers.claudeCode.readTranscriptUsage`: the hook runtime sums each turn's
- * model requests from a byte cursor it keeps per session (issue #64).
+ * `providers.claudeCode.readTranscriptUsage`: the hook runtime reads each turn's
+ * model requests from a byte cursor it keeps per session (issue #64), and each
+ * request becomes a generation of its own, with its own usage and timing
+ * (issue #82). The turn's generation carries none.
  *
  * The transcript is the synthetic contract fixture
  * fixtures/contracts/claude-code/transcript-tail-turn.json, written one record per
@@ -44,6 +46,13 @@ const TURN_TOTAL = {
   cachedInputTokens: 1_000 + 118_000,
   cacheCreationInputTokens: 200 + 7_400,
   outputTokens: 20 + 412,
+};
+/** The first request alone. */
+const FIRST_REQUEST = {
+  inputTokens: 5 + 1_000 + 200,
+  cachedInputTokens: 1_000,
+  cacheCreationInputTokens: 200,
+  outputTokens: 20,
 };
 /** The last request alone. */
 const LAST_REQUEST = {
@@ -96,29 +105,71 @@ const session = (transcriptPath: string, options: ClaudeTranscriptUsageEnricherO
   const start = (source = "startup") => send({ hook_event_name: "SessionStart", source, model: "claude-synthetic-opus-9" });
   const stop = async (promptId: string, extra: Record<string, unknown> = {}) => {
     const outcome = await send({ hook_event_name: "Stop", prompt_id: promptId, stop_hook_active: false, ...extra });
-    return generationEnd(outcome.events);
+    return outcome.events;
   };
   return { harness, send, start, stop };
 };
 
-const generationEnd = (events: readonly CanonicalEvent[]) => {
-  const end = events.find((event) => event.type === "generation.end");
-  if (end?.type !== "generation.end") {
+type GenerationEnd = Extract<CanonicalEvent, { type: "generation.end" }>;
+
+const generationEnds = (events: readonly CanonicalEvent[]): GenerationEnd[] =>
+  events.filter((event): event is GenerationEnd => event.type === "generation.end");
+
+/** The stop's own generation (the turn's, or the subagent run's): built after its requests'. */
+const generationEnd = (events: readonly CanonicalEvent[]): GenerationEnd => {
+  const end = generationEnds(events).at(-1);
+  if (end === undefined) {
     throw new Error(`expected generation.end, got ${events.map((event) => event.type).join(", ")}`);
   }
   return end;
 };
 
+/** The per-request generations: every generation of the stop but its own. */
+const requestEnds = (events: readonly CanonicalEvent[]): GenerationEnd[] => generationEnds(events).slice(0, -1);
+
+/** What the request generations add up to: the turn's total. */
+const totalOf = (ends: readonly GenerationEnd[]) => ({
+  inputTokens: ends.reduce((sum, end) => sum + (end.usage?.inputTokens ?? 0), 0),
+  cachedInputTokens: ends.reduce((sum, end) => sum + (end.usage?.cachedInputTokens ?? 0), 0),
+  cacheCreationInputTokens: ends.reduce((sum, end) => sum + (end.usage?.cacheCreationInputTokens ?? 0), 0),
+  outputTokens: ends.reduce((sum, end) => sum + (end.usage?.outputTokens ?? 0), 0),
+});
+
+/** The turn's usage as the stop reports it: on its requests, and never on the turn itself. */
+const turnUsage = (events: readonly CanonicalEvent[]) => {
+  expect(generationEnd(events).usage).toBeUndefined();
+  const requests = requestEnds(events);
+  for (const request of requests) {
+    expect(request.usage?.temporality).toBe("delta");
+    expect(request.usagePartial).toBe(false);
+  }
+  return requests.length === 0 ? undefined : totalOf(requests);
+};
+
 describe("Claude Code transcript usage: turn totals from a cursor", () => {
-  it("SessionStart before the transcript exists, then Stop: the whole first turn, summed", async () => {
+  it("SessionStart before the transcript exists, then Stop: one generation per request of the first turn", async () => {
     const file = await tempTranscript();
     const { start, stop } = session(file);
     await start();
     await appendTurn(file, await turnLines());
-    const end = await stop("p1");
-    expect(end.model.modelId).toBe("claude-synthetic-opus-9");
-    expect(end.usage).toMatchObject({ temporality: "delta", ...TURN_TOTAL });
-    expect(end.usagePartial).toBe(false);
+    const events = await stop("p1");
+    const turn = generationEnd(events);
+    expect(turn.model.modelId).toBe("claude-synthetic-opus-9");
+    expect(turn.usage).toBeUndefined();
+    const requests = requestEnds(events);
+    // msg_contract_0001 and msg_contract_0002, once each: the streaming snapshot
+    // of 0002 is the same request, and the sidechain and `<synthetic>` records are not counted.
+    expect(requests.map((request) => request.usage)).toEqual([
+      expect.objectContaining({ temporality: "delta", ...FIRST_REQUEST }),
+      expect.objectContaining({ temporality: "delta", ...LAST_REQUEST }),
+    ]);
+    expect(requests.map((request) => request.model.modelId)).toEqual([
+      "claude-synthetic-opus-9",
+      "claude-synthetic-opus-9",
+    ]);
+    expect(new Set(requests.map((request) => request.generationId)).size).toBe(2);
+    expect(requests.map((request) => request.generationId)).not.toContain(turn.generationId);
+    expect(turnUsage(events)).toEqual(TURN_TOTAL);
   });
 
   it("each Stop counts only what was written since the previous one", async () => {
@@ -126,16 +177,17 @@ describe("Claude Code transcript usage: turn totals from a cursor", () => {
     const { start, stop } = session(file);
     await start();
     await appendTurn(file, await turnLines());
-    await stop("p1");
+    const first = requestEnds(await stop("p1")).map((request) => request.generationId);
     // Second turn: the same records again, with fresh request ids.
     const second = (await turnLines()).map((line) => line.replaceAll("msg_contract_", "msg_second_"));
     await appendTurn(file, second);
-    const end = await stop("p2");
-    expect(end.usage).toMatchObject(TURN_TOTAL);
-    expect(end.usagePartial).toBe(false);
+    const events = await stop("p2");
+    expect(turnUsage(events)).toEqual(TURN_TOTAL);
+    expect(requestEnds(events).map((request) => request.generationId)).not.toEqual(expect.arrayContaining(first));
     // A stop with nothing new reports no usage rather than a repeat.
     const idle = await stop("p3");
-    expect(idle.usage).toBeUndefined();
+    expect(generationEnds(idle)).toHaveLength(1);
+    expect(turnUsage(idle)).toBeUndefined();
   });
 
   it("a resumed session does not count the history it resumed", async () => {
@@ -145,9 +197,7 @@ describe("Claude Code transcript usage: turn totals from a cursor", () => {
     await start("resume");
     const next = (await turnLines()).map((line) => line.replaceAll("msg_contract_", "msg_resumed_"));
     await appendTurn(file, next.slice(0, 3)); // the user prompt, request 0001, its tool result
-    const end = await stop("p1");
-    expect(end.usage).toMatchObject({ inputTokens: 5 + 1_000 + 200, outputTokens: 20 });
-    expect(end.usagePartial).toBe(false);
+    expect(turnUsage(await stop("p1"))).toEqual(FIRST_REQUEST);
   });
 
   it("a compaction restart keeps the cursor of the turn it interrupted", async () => {
@@ -158,21 +208,21 @@ describe("Claude Code transcript usage: turn totals from a cursor", () => {
     await appendTurn(file, lines.slice(0, 3));
     await start("compact");
     await appendTurn(file, lines.slice(3));
-    expect((await stop("p1")).usage).toMatchObject(TURN_TOTAL);
+    expect(turnUsage(await stop("p1"))).toEqual(TURN_TOTAL);
   });
 
   it("without a cursor, falls back to the last request and says it is partial", async () => {
     const file = await tempTranscript();
     await appendTurn(file, await turnLines());
     const { stop } = session(file);
-    const end = await stop("p1");
+    const events = await stop("p1");
+    const end = generationEnd(events);
+    expect(requestEnds(events)).toHaveLength(0);
     expect(end.usage).toMatchObject(LAST_REQUEST);
     expect(end.usagePartial).toBe(true);
     // The fallback moved the cursor to the end, so the next turn is exact again.
     await appendTurn(file, (await turnLines()).map((line) => line.replaceAll("msg_contract_", "msg_next_")));
-    const next = await stop("p2");
-    expect(next.usage).toMatchObject(TURN_TOTAL);
-    expect(next.usagePartial).toBe(false);
+    expect(turnUsage(await stop("p2"))).toEqual(TURN_TOTAL);
   });
 
   it("a range over the cap falls back to the tail, partial", async () => {
@@ -181,7 +231,7 @@ describe("Claude Code transcript usage: turn totals from a cursor", () => {
     await start();
     const filler = JSON.stringify({ type: "user", message: { content: "x".repeat(1_000) } });
     await appendTurn(file, [...Array.from({ length: 100 }, () => filler), ...(await turnLines())]);
-    const end = await stop("p1");
+    const end = generationEnd(await stop("p1"));
     expect(end.usage).toMatchObject(LAST_REQUEST);
     expect(end.usagePartial).toBe(true);
   });
@@ -192,7 +242,7 @@ describe("Claude Code transcript usage: turn totals from a cursor", () => {
     await writeFile(file, `${(await turnLines()).join("\n")}\n`);
     await start("resume");
     await writeFile(file, `${(await turnLines()).slice(3).join("\n")}\n`);
-    const end = await stop("p1");
+    const end = generationEnd(await stop("p1"));
     expect(end.usagePartial).toBe(true);
     expect(end.usage).toMatchObject(LAST_REQUEST);
   });
@@ -206,10 +256,13 @@ describe("Claude Code transcript usage: turn totals from a cursor", () => {
     await appendFile(file, `${lines.slice(0, 4).join("\n")}\n${finalLine.slice(0, 40)}`);
     const first = await stop("p1");
     // Only msg_contract_0001 and the streaming snapshot of 0002 are complete.
-    expect(first.usage).toMatchObject({ outputTokens: 20 + 1 });
+    expect(turnUsage(first)).toMatchObject({ outputTokens: 20 + 1 });
     await appendFile(file, `${finalLine.slice(40)}\n`);
     const second = await stop("p2");
-    expect(second.usage).toMatchObject({ outputTokens: 412 });
+    expect(turnUsage(second)).toMatchObject({ outputTokens: 412 });
+    // The rest of 0002 is the same request: it keeps its generation id, so a
+    // receiver keyed on it replaces the snapshot instead of adding to it.
+    expect(requestEnds(second)[0]?.generationId).toBe(requestEnds(first)[1]?.generationId);
   });
 
   it("StopFailure is summed the same way", async () => {
@@ -218,7 +271,8 @@ describe("Claude Code transcript usage: turn totals from a cursor", () => {
     await start();
     await appendTurn(file, await turnLines());
     const outcome = await send({ hook_event_name: "StopFailure", prompt_id: "p1", error_type: "max_output_tokens" });
-    expect(generationEnd(outcome.events).usage).toMatchObject(TURN_TOTAL);
+    expect(generationEnd(outcome.events).outcome).toBe("error");
+    expect(turnUsage(outcome.events)).toEqual(TURN_TOTAL);
   });
 
   it("never overrides usage a wrapper attached, and does not count it again", async () => {
@@ -226,10 +280,12 @@ describe("Claude Code transcript usage: turn totals from a cursor", () => {
     const { start, stop } = session(file);
     await start();
     await appendTurn(file, await turnLines());
-    const own = await stop("p1", { usage: { input_tokens: 1, output_tokens: 2 } });
+    const ownEvents = await stop("p1", { usage: { input_tokens: 1, output_tokens: 2 } });
+    const own = generationEnd(ownEvents);
+    expect(requestEnds(ownEvents)).toHaveLength(0);
     expect(own.usage).toMatchObject({ inputTokens: 1, outputTokens: 2 });
     expect(own.usagePartial).toBeUndefined();
-    expect((await stop("p2")).usage).toBeUndefined();
+    expect(turnUsage(await stop("p2"))).toBeUndefined();
   });
 
   it("a redelivered Stop does not move the cursor", async () => {
@@ -238,16 +294,16 @@ describe("Claude Code transcript usage: turn totals from a cursor", () => {
     await start();
     await appendTurn(file, await turnLines());
     await send({ hook_event_name: "Stop", prompt_id: "p1", stop_hook_active: false }, true);
-    expect((await stop("p1")).usage).toMatchObject(TURN_TOTAL);
+    expect(turnUsage(await stop("p1"))).toEqual(TURN_TOTAL);
   });
 
   it("a missing transcript at Stop attaches nothing and keeps the cursor", async () => {
     const file = await tempTranscript();
     const { start, stop } = session(file);
     await start();
-    expect((await stop("p1")).usage).toBeUndefined();
+    expect(turnUsage(await stop("p1"))).toBeUndefined();
     await appendTurn(file, await turnLines());
-    expect((await stop("p2")).usage).toMatchObject(TURN_TOTAL);
+    expect(turnUsage(await stop("p2"))).toEqual(TURN_TOTAL);
   });
 
   it("without the enricher, otel-hook reads nothing", async () => {
@@ -260,6 +316,156 @@ describe("Claude Code transcript usage: turn totals from a cursor", () => {
       providerHint: "claude-code",
     });
     expect(generationEnd(outcome.events).usage).toBeUndefined();
+  });
+});
+
+/** The fixture's turn lines, stamped one per `stepMillis` from `startMillis`, as Claude Code writes them. */
+const stampedTurnLines = async (startMillis: number, stepMillis: number): Promise<string[]> =>
+  (await turnLines()).map((line, index) =>
+    JSON.stringify({ ...JSON.parse(line), timestamp: new Date(startMillis + index * stepMillis).toISOString() }),
+  );
+
+describe("Claude Code transcript usage: each request at its own time (issue #82)", () => {
+  // Lines of `turnLines()`: 0 prompt, 1 request 0001, 2 its tool result,
+  // 3 a streaming snapshot of 0002, 4 request 0002, 5 sidechain, 6 `<synthetic>`, 7 system.
+  /** `createTestHook`'s fixed clock: the time every stop here runs at. */
+  const STOP_AT = 1_700_000_000_000;
+  const T0 = STOP_AT - 3_600_000;
+  const STEP = 60_000;
+  const at = (line: number): number => T0 + line * STEP;
+
+  it("starts a request when the thread record before it was written, and ends it at its last record", async () => {
+    const file = await tempTranscript();
+    const { start, stop } = session(file);
+    await start();
+    await appendTurn(file, await stampedTurnLines(T0, STEP));
+    const events = await stop("p1");
+    const starts = new Map(
+      events.flatMap((event) => (event.type === "generation.start" ? [[event.generationId, event.occurredAt]] : [])),
+    );
+    const requests = requestEnds(events);
+    expect(requests.map((request) => [starts.get(request.generationId), request.occurredAt])).toEqual([
+      [at(0), at(1)], // sent after the prompt, answered at its record
+      [at(2), at(4)], // sent after the tool result; its snapshot at 3, its final record at 4
+    ]);
+    // Stated, so a metric does not measure a request from the turn's prompt.
+    expect(requests.map((request) => request.durationMillis)).toEqual([STEP, 2 * STEP]);
+    // No prompt was recorded in this session: the turn starts at its first request.
+    const turn = generationEnd(events);
+    expect(starts.get(turn.generationId)).toBe(at(0));
+  });
+
+  it("a request reported again keeps its generation id; another session's does not share it", async () => {
+    // The same turn read twice, each time from a file of its own.
+    const ids = async (sessionId: string): Promise<string[]> => {
+      const own = await tempTranscript();
+      const harness = createTestHook({
+        adapters: [createClaudeCodeAdapter()],
+        payloadEnrichers: [createClaudeTranscriptUsageEnricher()],
+      });
+      const send = (payload: Record<string, unknown>) =>
+        harness.hook.ingest({
+          payload: { session_id: sessionId, transcript_path: own, cwd: "/workspace/contract-repo", ...payload },
+          transport: "hook-stdin",
+          providerHint: "claude-code",
+        });
+      await send({ hook_event_name: "SessionStart", source: "startup" });
+      await appendTurn(own, await stampedTurnLines(T0, STEP));
+      const outcome = await send({ hook_event_name: "Stop", prompt_id: "p1", stop_hook_active: false });
+      return requestEnds(outcome.events).map((request) => request.generationId);
+    };
+    expect(await ids("ses-ids-a")).toEqual(await ids("ses-ids-a"));
+    expect(await ids("ses-ids-a")).not.toEqual(await ids("ses-ids-b"));
+  });
+
+  it("a transcript without timestamps reports its requests at the stop", async () => {
+    const file = await tempTranscript();
+    const { start, stop } = session(file);
+    await start();
+    await appendTurn(file, await turnLines());
+    const events = await stop("p1");
+    const turn = generationEnd(events);
+    for (const request of requestEnds(events)) {
+      expect(request.occurredAt).toBe(turn.occurredAt);
+      expect(request.durationMillis).toBe(0);
+    }
+  });
+
+  it("never places a request after the stop that reports it", async () => {
+    const file = await tempTranscript();
+    const { start, stop } = session(file);
+    await start();
+    // A clock skew: the transcript says the requests ran an hour from now.
+    await appendTurn(file, await stampedTurnLines(STOP_AT + 3_600_000, STEP));
+    const events = await stop("p1");
+    const turn = generationEnd(events);
+    expect(requestEnds(events)).toHaveLength(2);
+    for (const request of requestEnds(events)) {
+      expect(request.occurredAt).toBe(turn.occurredAt);
+      expect(request.durationMillis).toBe(0);
+    }
+  });
+
+  it("merges consecutive requests past the bound, keeping every token", async () => {
+    const file = await tempTranscript();
+    const { start, stop } = session(file);
+    await start();
+    const requests = 300;
+    const lines = Array.from({ length: requests }, (_, index) =>
+      JSON.stringify({
+        type: "assistant",
+        timestamp: new Date(T0 + index * 1_000).toISOString(),
+        requestId: `req_bound_${String(index)}`,
+        message: {
+          id: `msg_bound_${String(index)}`,
+          model: "claude-synthetic-opus-9",
+          usage: { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3 },
+        },
+      }),
+    );
+    await appendTurn(file, lines);
+    const events = await stop("p1");
+    const ends = requestEnds(events);
+    expect(ends.length).toBeLessThanOrEqual(128);
+    expect(ends.length).toBeGreaterThan(64);
+    expect(turnUsage(events)).toEqual({
+      inputTokens: requests * (1 + 3),
+      cachedInputTokens: requests * 3,
+      cacheCreationInputTokens: 0,
+      outputTokens: requests * 2,
+    });
+    // Each merged generation spans the requests it holds, in order.
+    const occurred = ends.map((end) => end.occurredAt);
+    expect(occurred).toEqual([...occurred].sort((a, b) => a - b));
+    expect(occurred.at(-1)).toBe(T0 + (requests - 1) * 1_000);
+  });
+
+  it("fits the requests in a lowered event limit instead of dropping their tokens", async () => {
+    const file = await tempTranscript();
+    const harness = createTestHook({
+      adapters: [createClaudeCodeAdapter()],
+      payloadEnrichers: [createClaudeTranscriptUsageEnricher()],
+      config: { privacy: { limits: { maxEventsPerInvocation: 8 } } },
+    });
+    const send = (payload: Record<string, unknown>) =>
+      harness.hook.ingest({
+        payload: { session_id: SESSION, transcript_path: file, cwd: "/workspace/contract-repo", ...payload },
+        transport: "hook-stdin",
+        providerHint: "claude-code",
+      });
+    await send({ hook_event_name: "SessionStart", source: "startup" });
+    const lines = Array.from({ length: 10 }, (_, index) =>
+      JSON.stringify({
+        type: "assistant",
+        timestamp: new Date(T0 + index * 1_000).toISOString(),
+        message: { id: `msg_limit_${String(index)}`, model: "claude-synthetic-opus-9", usage: { input_tokens: 1, output_tokens: 1 } },
+      }),
+    );
+    await appendTurn(file, lines);
+    const outcome = await send({ hook_event_name: "Stop", prompt_id: "p1", stop_hook_active: false });
+    expect(outcome.events.length).toBeLessThanOrEqual(8);
+    expect(requestEnds(outcome.events)).toHaveLength(2);
+    expect(turnUsage(outcome.events)).toMatchObject({ inputTokens: 10, outputTokens: 10 });
   });
 });
 
@@ -294,9 +500,22 @@ describe("Claude Code transcript usage: subagent requests", () => {
   const agentTranscript = (main: string, agentId = AGENT): string =>
     path.join(path.dirname(main), `agent-${agentId}.jsonl`);
 
-  const subagentGeneration = (events: readonly CanonicalEvent[], agentId = AGENT) => {
-    const end = events.find((event) => event.type === "generation.end" && event.subagentId === agentId);
-    return end?.type === "generation.end" ? end : undefined;
+  /** The subagent run's own generation: built after its requests'. */
+  const subagentGeneration = (events: readonly CanonicalEvent[], agentId = AGENT) =>
+    generationEnds(events)
+      .filter((end) => end.subagentId === agentId)
+      .at(-1);
+
+  /** The subagent's usage as its stop reports it: on its requests, inside the subagent. */
+  const subagentUsage = (events: readonly CanonicalEvent[], agentId = AGENT) => {
+    const ends = generationEnds(events).filter((end) => end.subagentId === agentId);
+    expect(ends.at(-1)?.usage).toBeUndefined();
+    const requests = ends.slice(0, -1);
+    for (const request of requests) {
+      expect(request.usage?.temporality).toBe("delta");
+      expect(request.usagePartial).toBe(false);
+    }
+    return requests.length === 0 ? undefined : totalOf(requests);
   };
 
   const subagentEnd = (events: readonly CanonicalEvent[]) => {
@@ -327,20 +546,24 @@ describe("Claude Code transcript usage: subagent requests", () => {
 
     const generation = subagentGeneration(outcome.events);
     expect(generation?.model.modelId).toBe("claude-synthetic-haiku-9");
-    expect(generation?.usage).toMatchObject({ temporality: "delta", ...SUBAGENT_TOTAL });
-    expect(generation?.usagePartial).toBe(false);
-    const generationStart = outcome.events.find((event) => event.type === "generation.start");
-    expect(generationStart?.subagentId).toBe(AGENT);
+    expect(subagentUsage(outcome.events)).toEqual(SUBAGENT_TOTAL);
+    expect(generationEnds(outcome.events)).toHaveLength(3);
+    for (const event of outcome.events.filter((event) => event.type.startsWith("generation."))) {
+      expect(event.subagentId).toBe(AGENT);
+    }
     // Not restated on the subagent span: one record carries the subagent's tokens.
     expect(subagentEnd(outcome.events).usage).toBeUndefined();
 
     // The parent's turn, written meanwhile, is counted exactly as without a subagent.
     await appendTurn(file, await turnLines());
-    const parent = await stop("p1");
+    const parentEvents = await stop("p1");
+    const parent = generationEnd(parentEvents);
     expect(parent.subagentId).toBeUndefined();
     expect(parent.model.modelId).toBe("claude-synthetic-opus-9");
-    expect(parent.usage).toMatchObject(TURN_TOTAL);
-    expect(parent.usagePartial).toBe(false);
+    expect(turnUsage(parentEvents)).toEqual(TURN_TOTAL);
+    for (const request of requestEnds(parentEvents)) {
+      expect(request.subagentId).toBeUndefined();
+    }
   });
 
   it("a subagent's model never renames the session's own generations", async () => {
@@ -351,7 +574,7 @@ describe("Claude Code transcript usage: subagent requests", () => {
     await appendTurn(agentFile, await subagentLines());
     await send(subagentStop(agentFile));
     // A turn with no transcript records falls back to the session's model.
-    const parent = await stop("p1");
+    const parent = generationEnd(await stop("p1"));
     expect(parent.model.modelId).toBe("claude-synthetic-opus-9");
   });
 
@@ -363,7 +586,7 @@ describe("Claude Code transcript usage: subagent requests", () => {
     const lines = await subagentLines();
     await appendTurn(agentFile, lines.slice(0, 2));
     const first = await send(subagentStop(agentFile));
-    expect(subagentGeneration(first.events)?.usage).toMatchObject({ outputTokens: 30 });
+    expect(subagentUsage(first.events)).toMatchObject({ outputTokens: 30 });
 
     const redelivered = await send(subagentStop(agentFile), true);
     expect(subagentGeneration(redelivered.events)?.usage).toBeUndefined();
@@ -371,8 +594,7 @@ describe("Claude Code transcript usage: subagent requests", () => {
     // A hook-continued stop of the same subagent: only the requests since the last one.
     await appendTurn(agentFile, lines.slice(2));
     const continued = await send(subagentStop(agentFile, AGENT, { stop_hook_active: true }));
-    expect(subagentGeneration(continued.events)?.usage).toMatchObject(SUBAGENT_LAST_REQUEST);
-    expect(subagentGeneration(continued.events)?.usagePartial).toBe(false);
+    expect(subagentUsage(continued.events)).toEqual(SUBAGENT_LAST_REQUEST);
 
     const idle = await send(subagentStop(agentFile, AGENT, { stop_hook_active: true }));
     expect(subagentGeneration(idle.events)).toBeUndefined();
@@ -390,9 +612,9 @@ describe("Claude Code transcript usage: subagent requests", () => {
     await appendTurn(file, await turnLines());
     const first = await send(subagentStop(firstAgent, "agent-contract-0001"));
     const second = await send(subagentStop(secondAgent, "agent-contract-0002"));
-    expect(subagentGeneration(first.events, "agent-contract-0001")?.usage).toMatchObject(SUBAGENT_TOTAL);
-    expect(subagentGeneration(second.events, "agent-contract-0002")?.usage).toMatchObject(SUBAGENT_TOTAL);
-    expect((await stop("p1")).usage).toMatchObject(TURN_TOTAL);
+    expect(subagentUsage(first.events, "agent-contract-0001")).toEqual(SUBAGENT_TOTAL);
+    expect(subagentUsage(second.events, "agent-contract-0002")).toEqual(SUBAGENT_TOTAL);
+    expect(turnUsage(await stop("p1"))).toEqual(TURN_TOTAL);
   });
 
   it("skips records of another agent in the same file", async () => {
@@ -405,7 +627,7 @@ describe("Claude Code transcript usage: subagent requests", () => {
       ...(await subagentLines("agent-contract-other")).map((line) => line.replaceAll("msg_contract_sub_", "msg_other_")),
     ]);
     const outcome = await send(subagentStop(agentFile));
-    expect(subagentGeneration(outcome.events)?.usage).toMatchObject(SUBAGENT_TOTAL);
+    expect(subagentUsage(outcome.events)).toEqual(SUBAGENT_TOTAL);
   });
 
   it("a subagent transcript over the cap falls back to its last request, partial", async () => {
@@ -463,6 +685,42 @@ describe("readClaudeTranscriptRange", () => {
     if (range.status !== "found") throw new Error("unreachable");
     expect(range.endOffset).toBe(Buffer.byteLength(`${lines.join("\n")}\n`));
     expect(JSON.stringify(range)).not.toContain("Synthetic placeholder");
+  });
+
+  it("lists each request with usage once, in order, timed from the transcript", async () => {
+    const file = await tempTranscript();
+    const base = Date.UTC(2026, 0, 2, 3, 4, 5);
+    const stamp = (record: Record<string, unknown>, offset: number) =>
+      JSON.stringify({ ...record, timestamp: new Date(base + offset).toISOString() });
+    await appendTurn(file, [
+      stamp({ type: "user", message: { content: "Synthetic placeholder prompt." } }, 0),
+      // No `message.id`: the request id keys it, on each of its two records.
+      stamp({ type: "assistant", requestId: "req_only", message: { model: "m-1", usage: { input_tokens: 1, output_tokens: 1 } } }, 10),
+      stamp({ type: "assistant", requestId: "req_only", message: { model: "m-1", usage: { input_tokens: 1, output_tokens: 5 } } }, 20),
+      // A subagent's record in the main transcript is not a step of the main thread.
+      stamp({ type: "user", isSidechain: true, message: { content: "Synthetic placeholder." } }, 25),
+      stamp({ type: "user", message: { content: [{ type: "tool_result", content: "Synthetic placeholder." }] } }, 30),
+      stamp({ type: "assistant", message: { id: "msg_two", model: "m-2", usage: { input_tokens: 2, output_tokens: 2 } } }, 45),
+    ]);
+    const range = await readClaudeTranscriptRange(file, 0);
+    if (range.status !== "found") throw new Error("expected a range");
+    expect(range.requests).toEqual([
+      {
+        id: "req_only",
+        model: "m-1",
+        usage: { input_tokens: 1, output_tokens: 5 },
+        startedAtMillis: base,
+        endedAtMillis: base + 20,
+      },
+      {
+        id: "msg_two",
+        model: "m-2",
+        usage: { input_tokens: 2, output_tokens: 2 },
+        startedAtMillis: base + 30,
+        endedAtMillis: base + 45,
+      },
+    ]);
+    expect(range.usage).toMatchObject({ input_tokens: 3, output_tokens: 7 });
   });
 
   it("reads a subagent's sidechain records only when asked to, for that agent", async () => {

@@ -905,7 +905,7 @@ Exporter and runtime policy (never identity):
   --no-metrics-session-id    leave session.id off metric points (fewer series)
   --claude-transcript-usage  Claude Code only: at Stop, read the transcript the
                              payload names (bounded) for the turn's model and
-                             summed token usage. Off by default; also
+                             each request's token usage. Off by default; also
                              OTEL_HOOK_CLAUDE_TRANSCRIPT_USAGE=1
   --codex-rollout-usage      Codex only: at Stop, read the session's rollout
                              (transcript_path; bounded, from a per-session

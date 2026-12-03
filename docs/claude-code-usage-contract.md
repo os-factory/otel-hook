@@ -253,7 +253,7 @@ them makes the adapter read a file:
    `gen_ai.response.model`, and the span is named `generation <model>`. `unknown`
    remains only when nothing in the session ever named a model, or when the host
    runs with a store that does not survive between hook processes.
-2. **Turn totals, read by otel-hook (opt-in setting).** With
+2. **Per-request usage, read by otel-hook (opt-in setting).** With
    `providers.claudeCode.readTranscriptUsage` on (`--claude-transcript-usage`,
    `OTEL_HOOK_CLAUDE_TRANSCRIPT_USAGE=1`, or the config file), the hook runtime
    runs `createClaudeTranscriptUsageEnricher` before the adapter parses. It keeps
@@ -263,10 +263,14 @@ them makes the adapter read a file:
      yet), unless a cursor for the same transcript already exists, so a
      compaction restart does not skip the turn it interrupted;
    - `Stop` / `StopFailure` read from the cursor to the end (at most 8 MiB,
-     within 500 ms), sum every main-thread request (deduplicated by
-     `message.id`, last record wins; sidechain and `<synthetic>` records
-     skipped), attach the turn's model and usage with `usage_partial: false`,
-     and move the cursor to the end of the last complete line;
+     within 500 ms), collect every main-thread request (deduplicated by
+     `message.id`, else `requestId`, last record wins; sidechain and
+     `<synthetic>` records skipped), attach the turn's model and the requests
+     as `usage_requests`, and move the cursor to the end of the last complete
+     line. Each request carries its own usage and model, and its timing from
+     the transcript's `timestamp`s: it ends at its last record, and starts at
+     the thread record written just before its first one (the prompt, a tool
+     result, the previous response) (issue #82);
    - with no cursor for this transcript, a range over the cap, or a transcript
      that shrank, it falls back to the last request in the bounded tail,
      attaches it with `usage_partial: true`, and moves the cursor to the end;
@@ -281,8 +285,31 @@ them makes the adapter read a file:
      is skipped). A subagent with no cursor yet is read from the start of its
      file, which holds that subagent alone, so its first stop is exact too
      (issue #68).
-   The generation span carries `otelhook.usage.partial` (`false` for a turn
-   total, `true` for the fallback).
+   The adapter reports each entry of `usage_requests` as a generation of its
+   own: a `generation <model>` span from the request's start to its end, with
+   that request's `gen_ai.usage.*`, `otelhook.usage.temporality=delta`,
+   `otelhook.usage.partial=false`, and an `otelhook.generation.id` derived from
+   the request's id, so a request reported again keeps its identity. The turn's
+   generation (prompt to `Stop`) and a subagent run's generation carry the
+   model and the response, and **no usage**: the requests add up to the turn,
+   and restating the sum would count it twice. A receiver that books usage by
+   time therefore places each request where it ran: tokens spent before a
+   verification run finished are booked before it, not at the stop that
+   reported them.
+
+   Bounds: one stop reports at most 128 request generations (fewer when
+   `privacy.limits.maxEventsPerInvocation` leaves less room). A longer turn's
+   consecutive requests are merged into that many generations, each summing
+   its requests' tokens over the stretch of time they ran, so every token is
+   kept and only resolution is lost. A transcript without timestamps reports
+   its requests at the stop; a timestamp in the future is read as the stop's.
+   Each request generation is a span, a `gen_ai.client.token.usage` and
+   `gen_ai.client.operation.duration` observation (with the request's stated
+   duration), and a span-correlation record in the state store, so a turn of
+   N requests costs about N times what one turn-level generation did.
+
+   The tail fallback is unchanged: the last request alone, attached as
+   `usage` on the turn's generation with `otelhook.usage.partial=true`.
 3. **Harness-attached (library helper).** A wrapper can instead attach
    `{ model, usage }` itself with `attachClaudeTranscriptTurn(payload)`. It
    reads the last 1 MiB of the one `transcript_path` the payload names, within

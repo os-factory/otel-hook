@@ -640,10 +640,11 @@ resource), no content, and no per-event ids.
   totals instead of adding to them.
 
 These numbers are **hook-derived**. For Claude Code, tokens exist only with
-`providers.claudeCode.readTranscriptUsage` on: each turn's main-thread requests are
-counted on its `Stop` generation, and each subagent's requests on a generation of
-its own at `SubagentStop` (#68), named for the subagent's model and carrying
-`otelhook.subagent.id`. A harness that already books Claude Code usage from native
+`providers.claudeCode.readTranscriptUsage` on: each main-thread model request of a
+turn is counted on a generation of its own, timed from the transcript (#82), and
+each subagent's requests likewise inside the subagent at `SubagentStop` (#68),
+named for the subagent's model and carrying `otelhook.subagent.id`. The turn's own
+generation carries no tokens. A harness that already books Claude Code usage from native
 telemetry should not add both.
 
 | Field | Default | Flag | Variable |
@@ -914,9 +915,11 @@ the whole turn, tool calls included. A turn with no recorded prompt (the session
 began before the hook was installed) and a stop a `Stop` hook continued still
 start at `Stop`.
 
-For the exact per-turn model and the turn's summed token usage, turn on the
-opt-in setting. otel-hook then reads the session transcript the payload names,
-from where the previous turn ended, and sums every model request of the turn:
+For the exact per-turn model and token usage, turn on the opt-in setting.
+otel-hook then reads the session transcript the payload names, from where the
+previous turn ended, and reports every model request of the turn as a generation
+of its own, with its own usage and the time it ran (#82). The turn's generation
+still spans prompt to `Stop`, and carries no tokens, so nothing is counted twice:
 
 ```bash
 otel-hook run --provider claude-code --claude-transcript-usage
@@ -927,9 +930,19 @@ otel-hook run --provider claude-code --claude-transcript-usage
 This is the one sanctioned exception to "no transcript reads in the hook": off by
 default, done by the hook runtime and never by the adapter (ADR 0003), limited to
 the one `.jsonl` file the payload names, capped at 8 MiB per turn and 500 ms, and
-fail-open. When a turn cannot be summed exactly (no `SessionStart` was seen, the
+fail-open. When a turn cannot be read exactly (no `SessionStart` was seen, the
 state was lost, the turn wrote more than the cap), the last request is reported
-instead and the span says so with `otelhook.usage.partial=true`.
+on the turn's generation instead and the span says so with
+`otelhook.usage.partial=true`.
+
+Per-request generations let a receiver book usage by time: a verification run
+that finished mid-turn is charged the requests made before it finished, not
+none of them. Each request generation's `otelhook.generation.id` is derived from
+the request's id, so a request reported twice is one fact to a receiver keyed on
+it. The cost is volume: a turn of N requests exports N + 1 generation spans
+instead of one. One stop reports at most 128 (fewer under a lowered
+`maxEventsPerInvocation`); a longer turn's consecutive requests are merged into
+that many, keeping every token.
 
 A harness that wants to attach usage itself can call the library helper, which
 reports the last request only (`usage_partial: true`):
@@ -1419,8 +1432,9 @@ fixing one means updating that test rather than discovering a silent change.
    TTL split is a breakdown, reconciled and never added). No hook callback carries
    a token counter at all, so `usage` is read only when a wrapping harness
    attaches it, or the host turns on `providers.claudeCode.readTranscriptUsage`
-   (`--claude-transcript-usage`), which makes the hook runtime sum each turn from
-   `transcript_path`; the adapter itself never reads the transcript. Without it, generations
+   (`--claude-transcript-usage`), which makes the hook runtime read each turn's
+   requests from `transcript_path` and report each as a generation of its own,
+   at the time it ran; the adapter itself never reads the transcript. Without it, generations
    still carry the session's model from `SessionStart`, remembered in the state
    store. A harness that attaches an excluded counter anyway is told which
    field was declined. `ADAPTER-NOTE-001`; see
