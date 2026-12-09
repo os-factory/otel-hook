@@ -1,3 +1,10 @@
+# [0.16.0](https://github.com/os-factory/otel-hook/compare/v0.15.1...v0.16.0) (2026-12-09)
+
+
+### Features
+
+* attribute events from a HAR worktree context file ([#86](https://github.com/os-factory/otel-hook/issues/86)) ([a6daa1e](https://github.com/os-factory/otel-hook/commit/a6daa1e8f6ef1f1a023ce2db7c185e91adf04f51))
+
 ## [0.15.1](https://github.com/os-factory/otel-hook/compare/v0.15.0...v0.15.1) (2026-12-03)
 
 
