@@ -2,7 +2,7 @@ import type { Attributes } from "@opentelemetry/api";
 import type { Resource } from "@opentelemetry/resources";
 import { ATTR_SESSION_ID } from "@opentelemetry/semantic-conventions/incubating";
 
-import { isTargetedEvent, type CanonicalEvent } from "../model/events.js";
+import { isTargetedEvent, type AttributionSource, type CanonicalEvent } from "../model/events.js";
 import type { CanonicalUsage } from "../model/usage.js";
 
 /**
@@ -60,6 +60,34 @@ export const ATTR_OTELHOOK_TARGET_WORKSPACE_ID = "otelhook.target.workspace.id";
 export const ATTR_OTELHOOK_TARGET_SOURCE = "otelhook.target.source";
 export const ATTR_OTELHOOK_TARGET_REPOSITORY_ID = "otelhook.target.repository.id";
 export const ATTR_OTELHOOK_TARGET_WORKTREE_KIND = "otelhook.target.worktree.kind";
+
+/**
+ * Which source supplied a record's work attributes: `tool-target`,
+ * `session-home`, `session-context`, `resource` or `none` (and, reserved for
+ * per-request resolution, `request-tools`, `agent-place`, `parent`).
+ */
+export const ATTR_OTELHOOK_ATTRIBUTION_SOURCE = "otelhook.attribution.source";
+
+const ATTR_FACTORY_ATTEMPT_ID = "factory.attempt.id";
+
+const declaresWork = (attributes: Readonly<Record<string, unknown>> | undefined): boolean =>
+  attributes?.[ATTR_FACTORY_ATTEMPT_ID] !== undefined;
+
+const isFactoryKey = (key: string): boolean => key === "factory" || key.startsWith("factory.");
+
+/** The provider's prompt id (Claude Code `prompt_id`) a generation belongs to. */
+export const ATTR_OTELHOOK_PROMPT_ID = "otelhook.prompt.id";
+/** The subagent type (Claude Code `agent_type`) a subagent's generation belongs to. */
+export const ATTR_OTELHOOK_SUBAGENT_TYPE = "otelhook.subagent.type";
+
+/** Prompt id and subagent type of a generation edge; empty for anything else. */
+export const generationOwnerAttributes = (event: CanonicalEvent): Attributes =>
+  event.type === "generation.start" || event.type === "generation.end"
+    ? {
+        ...(event.promptId === undefined ? {} : { [ATTR_OTELHOOK_PROMPT_ID]: event.promptId }),
+        ...(event.subagentType === undefined ? {} : { [ATTR_OTELHOOK_SUBAGENT_TYPE]: event.subagentType }),
+      }
+    : {};
 
 /** Whether `gen_ai.usage.*` on this record is a delta or a running total. */
 export const ATTR_OTELHOOK_USAGE_TEMPORALITY = "otelhook.usage.temporality";
@@ -150,11 +178,64 @@ export const contextAttributesOf = (event: CanonicalEvent): Attributes =>
  * second. Everything otel-hook derives for the event itself — `session.id`,
  * `otelhook.*`, `gen_ai.*`, trace ids, and a resolved worktree target — is
  * layered above this and is never overridden by it.
+ *
+ * A context that declares work (`factory.attempt.id`) replaces the Resource's
+ * whole `factory.*` set — keys it does not set are dropped, so a record never
+ * mixes two declarations. One that does not is fill-in, under a Resource that
+ * declares work.
  */
-export const profileAttributes = (event: CanonicalEvent, resource: Resource): Attributes => ({
-  ...passthroughResourceAttributes(resource),
-  ...contextAttributesOf(event),
-});
+export const profileAttributes = (event: CanonicalEvent, resource: Resource): Attributes => {
+  const fromResource = passthroughResourceAttributes(resource);
+  const context = contextAttributesOf(event);
+  // A context that names no attempt is fill-in only: it never replaces the work
+  // a Resource declares (`factory.*`), only adds what the Resource lacks.
+  if (!declaresWork(context) && declaresWork(fromResource)) {
+    const fill: Attributes = {};
+    for (const [key, value] of Object.entries(context)) {
+      if (!isFactoryKey(key)) {
+        fill[key] = value;
+      }
+    }
+    return { ...fromResource, ...fill };
+  }
+  // A context that declares work replaces the whole `factory.*` set: a Resource
+  // key it does not set belongs to another declaration, and no record mixes two.
+  if (declaresWork(context)) {
+    const rest: Attributes = {};
+    for (const [key, value] of Object.entries(fromResource)) {
+      if (!isFactoryKey(key)) {
+        rest[key] = value;
+      }
+    }
+    return { ...rest, ...context };
+  }
+  return { ...fromResource, ...context };
+};
+
+/**
+ * Where the work attributes on a record came from (`otelhook.attribution.source`).
+ *
+ * The event's own stamp when it declares work; else the Resource when *it*
+ * declares work; else whichever contributed anything — the event's stamp, then
+ * the Resource's passthrough namespaces; else `none`.
+ */
+export const attributionSourceOf = (event: CanonicalEvent, resource: Resource): AttributionSource => {
+  if (event.attributionSource !== undefined && declaresWork(event.contextAttributes)) {
+    return event.attributionSource;
+  }
+  const fromResource = passthroughResourceAttributes(resource);
+  if (declaresWork(fromResource)) {
+    return "resource";
+  }
+  if (event.attributionSource !== undefined) {
+    return event.attributionSource;
+  }
+  if (event.contextAttributes !== undefined && Object.keys(event.contextAttributes).length > 0) {
+    // A context stamped by a host's own pipeline, without a source: the session context.
+    return "session-context";
+  }
+  return Object.keys(fromResource).length > 0 ? "resource" : "none";
+};
 
 /**
  * Session id to put on `session.id`, preferring an externally supplied key.
@@ -227,6 +308,7 @@ export const exportIdentityAttributes = (
       : { [ATTR_OTELHOOK_PROVIDER_VERSION]: event.provenance.providerVersion }),
     [ATTR_OTELHOOK_WORKSPACE_ID]: event.workspace.workspaceId,
     ...(event.subagentId === undefined ? {} : { [ATTR_OTELHOOK_SUBAGENT_ID]: event.subagentId }),
+    [ATTR_OTELHOOK_ATTRIBUTION_SOURCE]: attributionSourceOf(event, resource),
     ...hexTraceAttributes(ids),
   };
 };

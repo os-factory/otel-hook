@@ -114,10 +114,14 @@ Attributes are screened first. A key is dropped, on its own, when it is:
 
 At most 64 attributes per segment are kept.
 
-## Precedence
+## Precedence over the Resource
 
 Session context overrides the same keys from the Resource. A session that moved
 from attempt A to attempt B still has A in its environment; its records say B.
+
+A context that names no `factory.attempt.id` does not override the Resource's
+`factory.*` keys when the Resource names one; it only fills in (see
+[Precedence](#precedence) below).
 
 - **Records.** The context is layered over the Resource's passthrough
   namespaces (`har.*`, `factory.*`, `vcs.*`) on every span and log record, and
@@ -136,6 +140,86 @@ from attempt A to attempt B still has A in its environment; its records say B.
 
 Both halves are needed: some backends index only record attributes, others read
 the Resource, and neither should see the stale value.
+
+## Worktree context
+
+Session context describes a *session*. A harness that gives each piece of work
+its own git worktree can also describe the *worktree*, so that whatever touches
+it — this session, another one, a subagent — is attributed to that work.
+
+It writes `work-context.json` into the worktree's git directory:
+
+- a linked worktree: its own git dir (`.git` file → `gitdir: <common>/worktrees/<name>`);
+- a main worktree: `.git/`.
+
+```json
+{
+  "version": 1,
+  "scope": "worktree",
+  "writtenAt": "2026-12-09T10:00:00.000Z",
+  "attributes": {
+    "factory.work_unit.id": "416",
+    "factory.attempt.id": "2e622700-…",
+    "factory.slot.id": "1",
+    "vcs.repository.url.full": "https://github.com/acme/app"
+  }
+}
+```
+
+A `"scope": "repository"` file in the common git dir describes the whole
+repository; only its `vcs.repository.url.full` is used.
+
+Reading it is part of locating a worktree (ADR 0008): no `git` process, no
+scan, and nothing extra to configure.
+
+1. The worktree's own git dir `work-context.json`.
+2. Else the common git dir's, **only** if its scope is `repository`. For a main
+   worktree this is the same file as step 1. A `worktree`-scope file in the
+   common dir is the main worktree's own and never applies to a linked one.
+3. Else none.
+
+Files over 16 KiB, invalid JSON, a `version` other than `1` or an unknown
+`scope` are ignored; unknown top-level fields are tolerated. Attributes are
+screened exactly like a segment's (above), and `vcs.ref.head.name` is also
+dropped: the branch comes from git, so renaming it changes nothing. The read is
+cached with the rest of the worktree probe (5 s) and bounded by the same budget
+(50 ms per callback). Write it atomically (temp file + rename).
+
+## Precedence
+
+For each record, most specific first:
+
+| Source | Applies to | `otelhook.attribution.source` |
+| --- | --- | --- |
+| Worktree context of the event's own target (a file the tool call named, or the directory its command ran in) | tool events | `tool-target` |
+| Worktree context of the session's directory (payload `cwd`) | `session.start`, `prompt.submitted`, tool events, generations | `session-home` |
+| Session context segment in force | every event | `session-context` |
+| Resource (`har.*`, `factory.*`, `vcs.*`) | every record | `resource` |
+
+Model-request generations (Claude Code with `readTranscriptUsage`, one
+generation per request) name no worktree, so they take their own rules first:
+
+| Rule | `otelhook.attribution.source` |
+| --- | --- |
+| The request's own tool calls (reads or writes, read from the transcript's `tool_use` blocks) land in exactly one worktree that declares work | `request-tools` |
+| The last worktree that declares work this agent *wrote* in (Write, Edit, MultiEdit, NotebookEdit) before the request. Reads never move it. A subagent's place spans its whole life — a request before its first write takes the place that write sets; a main thread's spans the current prompt | `agent-place` |
+| The session's directory | `session-home` |
+| The session context in force — or, when none is, a segment that opens later in the same turn (the prompt that created the work belongs to it) | `session-context` |
+| A subagent's request with none of the above takes the parent session's directory or context | `parent` |
+
+The place is persisted per session and agent in the state store, beside the
+transcript cursor (`place:<session>:<main | agent-digest>`), as the screened
+attribute map only — never a path. The tool calls' paths are resolved through the
+same locator as tool targets and dropped.
+
+A source **declares work** when it has `factory.attempt.id`. The first source
+that declares work supplies every `factory.*` key — on records it replaces the
+Resource's whole `factory.*` set, so no record mixes two declarations; any later source that
+declares *other* work contributes nothing. A source that declares no work (a
+repository-scope file, a slot with no attempt) only fills in keys nothing more
+specific set, and never a `factory.*` key once something declares work. Every
+span and log record says which source won in `otelhook.attribution.source`
+(`none` when nothing applied).
 
 ## Fail-open
 
@@ -181,4 +265,6 @@ What a writer should know:
 uses. A host embedding the library can pass its own `SessionContextReader` to
 `createOtelHook({ sessionContext })` or `createHookRuntime({ sessionContextReader })`.
 `parseSessionContextFile`, `segmentInForce` and `stampSessionContext` are the
-pure pieces.
+pure pieces. Worktree context is read by `createFilesystemWorktreeLocator`
+(`LocatedWorktree.workContext`); `parseWorkContextFile`,
+`mergeAttributionLayers` and `stampAttribution` are its pure pieces.

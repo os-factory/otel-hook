@@ -148,14 +148,24 @@ export const agreedContextAttributes = (
  * the records say the same thing to a backend that reads either. It adds no new
  * key: the Resource describes the producer, and the context's own keys are on
  * every record already. Service identity is never touched (context cannot carry
- * it). Returns the input unchanged when nothing applies.
+ * it). A context that names a `factory.attempt.id` replaces the Resource's
+ * whole `factory.*` set: Resource `factory.*` keys it does not set are removed.
+ * One that names none leaves the Resource's `factory.*` alone when the Resource
+ * names an attempt. Returns the input unchanged
+ * when nothing applies.
  */
 export const resourceWithContext = (
   resource: Resource,
   context: Readonly<Record<string, string | number | boolean>>,
 ): Resource => {
   const overrides: Record<string, string | number | boolean> = {};
+  // A context that names no attempt never replaces work the Resource declares.
+  const fillInOnly =
+    context["factory.attempt.id"] === undefined && resource.attributes["factory.attempt.id"] !== undefined;
   for (const [key, value] of Object.entries(context)) {
+    if (fillInOnly && (key === "factory" || key.startsWith("factory."))) {
+      continue;
+    }
     if (
       Object.hasOwn(resource.attributes, key) &&
       !isReservedResourceAttributeKey(key) &&
@@ -164,8 +174,19 @@ export const resourceWithContext = (
       overrides[key] = value;
     }
   }
-  if (Object.keys(overrides).length === 0) {
+  // A context that declares work replaces the Resource's whole `factory.*` set.
+  const dropped =
+    context["factory.attempt.id"] === undefined
+      ? []
+      : Object.keys(resource.attributes).filter(
+          (key) => (key === "factory" || key.startsWith("factory.")) && !Object.hasOwn(context, key),
+        );
+  if (Object.keys(overrides).length === 0 && dropped.length === 0) {
     return resource;
   }
-  return resourceFromAttributes({ ...resource.attributes, ...overrides });
+  const attributes = { ...resource.attributes, ...overrides };
+  for (const key of dropped) {
+    delete attributes[key];
+  }
+  return resourceFromAttributes(attributes);
 };

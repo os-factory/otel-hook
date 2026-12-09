@@ -19,6 +19,28 @@ const eventOfType = (events: readonly CanonicalEvent[], type: CanonicalEvent["ty
 };
 
 describe("Claude Code adapter: lifecycle mapping", () => {
+  it("keeps every documented SessionStart source as the start source, and drops anything else", async () => {
+    const cases: [string | undefined, string | undefined][] = [
+      ["startup", "startup"],
+      ["resume", "resume"],
+      ["clear", "clear"],
+      ["compact", "compact"],
+      ["fork", "fork"],
+      ["a-future-source", undefined],
+      [undefined, undefined],
+    ];
+    for (const [source, kind] of cases) {
+      const base: Record<string, unknown> = { ...fixtures.sessionStart };
+      delete base.source;
+      const { run } = ingest(source === undefined ? base : { ...base, source });
+      const outcome = await run();
+      const event = eventOfType(outcome.events, "session.start");
+      if (event.type !== "session.start") throw new Error("unreachable");
+      expect(event.sessionKind).toBe("unknown");
+      expect(event.startSource).toBe(kind);
+    }
+  });
+
   it("SessionStart -> session.start", async () => {
     const { run } = ingest(fixtures.sessionStart);
     const outcome = await run();
@@ -27,6 +49,8 @@ describe("Claude Code adapter: lifecycle mapping", () => {
     const event = eventOfType(outcome.events, "session.start");
     if (event.type !== "session.start") throw new Error("unreachable");
     expect(event.sessionKind).toBe("unknown");
+    // `SessionStart.source` is its own field.
+    expect(event.startSource).toBe("startup");
     expect(event.agentName).toBe("claude-code");
     expect(event.model).toEqual({ modelId: "claude-opus-5" });
     expect(event.provenance.providerId).toBe("claude-code");

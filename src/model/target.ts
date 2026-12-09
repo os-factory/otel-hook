@@ -62,6 +62,24 @@ export const targetHintSchema = z
   .readonly();
 export type TargetHint = z.infer<typeof targetHintSchema>;
 
+/** Most tool calls of one model request kept as request hints. */
+export const MAX_REQUEST_TOOL_HINTS = 64;
+
+/**
+ * One tool call a model request made, as a hint (ADR 0008, Wave 2 amendment):
+ * where it pointed, and whether it wrote there. **Carries local paths** —
+ * in-process only, like {@link TargetHint}: never on an event, never persisted,
+ * never exported. Only `tool-path` hints are kept: a request's tool calls are
+ * evidence of a place only when they name one.
+ */
+export const requestToolHintSchema = z
+  .strictObject({
+    write: z.boolean(),
+    hint: targetHintSchema,
+  })
+  .readonly();
+export type RequestToolHint = z.infer<typeof requestToolHintSchema>;
+
 /**
  * The weakest hint: the session's own directory. Every adapter gives it to a
  * session start and a prompt, and to a tool call that names no path.

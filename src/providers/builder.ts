@@ -17,7 +17,14 @@ import {
 } from "../model/events.js";
 import type { InvocationIdentity } from "../model/identity.js";
 import type { EventId } from "../model/primitives.js";
-import { subagentIdSchema, targetHintSchema, type TargetHint } from "../model/target.js";
+import {
+  MAX_REQUEST_TOOL_HINTS,
+  requestToolHintSchema,
+  subagentIdSchema,
+  targetHintSchema,
+  type RequestToolHint,
+  type TargetHint,
+} from "../model/target.js";
 import { CANONICAL_SCHEMA_VERSION } from "../model/version.js";
 import type { ProviderContext } from "./adapter.js";
 
@@ -33,6 +40,7 @@ type ManagedFields =
   | "extensions"
   | "subagentId"
   | "contextAttributes"
+  | "attributionSource"
   | "target"
   | "occurredAt";
 
@@ -49,6 +57,12 @@ type Draft<TEvent extends CanonicalEvent> = Omit<TEvent, ManagedFields> & {
    * on the event itself.
    */
   readonly targetHint?: TargetHint;
+  /**
+   * The tool calls of the model request a generation stands for, for the core
+   * to resolve (ADR 0008, Wave 2). Accepted on `generation.*` drafts only; never
+   * placed on the event itself.
+   */
+  readonly requestTools?: readonly RequestToolHint[];
 };
 
 export type CanonicalEventDraft =
@@ -85,6 +99,12 @@ export interface EventFactory {
    * only: hand this to the core through `ProviderParseResult.targetHints`.
    */
   targetHints(): ReadonlyMap<EventId, TargetHint>;
+  /**
+   * Request tool hints attached to built generation events, keyed by event id.
+   * In-process only: hand this to the core through
+   * `ProviderParseResult.requestToolHints`.
+   */
+  requestToolHints(): ReadonlyMap<EventId, readonly RequestToolHint[]>;
 }
 
 export type EventFactoryInput = {
@@ -104,6 +124,7 @@ export const createEventFactory = (input: EventFactoryInput): EventFactory => {
   const built: CanonicalEvent[] = [];
   const dropped: string[] = [];
   const hints = new Map<EventId, TargetHint>();
+  const requestHints = new Map<EventId, readonly RequestToolHint[]>();
   let sequence = input.sequenceBase;
   const subagentId =
     input.subagentId !== undefined && subagentIdSchema.safeParse(input.subagentId).success
@@ -112,7 +133,7 @@ export const createEventFactory = (input: EventFactoryInput): EventFactory => {
 
   return {
     build: (draft: CanonicalEventDraft): CanonicalEvent => {
-      const { occurredAt, extensions, idDiscriminator, targetHint, ...drafted } = draft;
+      const { occurredAt, extensions, idDiscriminator, targetHint, requestTools, ...drafted } = draft;
       // Managed fields are stripped even if an untyped caller supplied them: a
       // target is only ever the core's resolution, never an adapter's claim.
       const rest: Omit<typeof drafted, "target" | "subagentId"> = { ...drafted };
@@ -120,6 +141,7 @@ export const createEventFactory = (input: EventFactoryInput): EventFactory => {
       delete (rest as { subagentId?: unknown }).subagentId;
       // Session context is stamped by the core after parsing, never by an adapter.
       delete (rest as { contextAttributes?: unknown }).contextAttributes;
+      delete (rest as { attributionSource?: unknown }).attributionSource;
 
       const sanitized =
         extensions === undefined
@@ -167,11 +189,26 @@ export const createEventFactory = (input: EventFactoryInput): EventFactory => {
           hints.set(parsed.data.eventId, hint.data);
         }
       }
+      if (
+        requestTools !== undefined &&
+        (parsed.data.type === "generation.start" || parsed.data.type === "generation.end")
+      ) {
+        const kept = requestTools
+          .slice(0, MAX_REQUEST_TOOL_HINTS)
+          .flatMap((tool) => {
+            const checked = requestToolHintSchema.safeParse(tool);
+            return checked.success && checked.data.hint.source === "tool-path" ? [checked.data] : [];
+          });
+        if (kept.length > 0) {
+          requestHints.set(parsed.data.eventId, kept);
+        }
+      }
       return parsed.data;
     },
     events: (): readonly CanonicalEvent[] => [...built],
     nextSequence: (): number => sequence,
     droppedExtensionKeys: (): readonly string[] => [...dropped],
     targetHints: (): ReadonlyMap<EventId, TargetHint> => new Map(hints),
+    requestToolHints: (): ReadonlyMap<EventId, readonly RequestToolHint[]> => new Map(requestHints),
   };
 };

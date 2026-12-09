@@ -257,7 +257,12 @@ export type DirectorySessionContextReaderOptions = {
   readonly budgetMillis?: number;
 };
 
-const readBounded = async (file: string, maxBytes: number): Promise<string | undefined> => {
+/**
+ * The UTF-8 text of a regular file no bigger than `maxBytes`, or `undefined` —
+ * for a missing, unreadable, non-regular or oversized file. Never truncates,
+ * never throws.
+ */
+export const readBoundedTextFile = async (file: string, maxBytes: number): Promise<string | undefined> => {
   let handle;
   try {
     handle = await open(file, "r");
@@ -307,7 +312,7 @@ export const createDirectorySessionContextReader = (
     if (file === undefined) {
       return undefined;
     }
-    const text = await readBounded(file, maxBytes);
+    const text = await readBoundedTextFile(file, maxBytes);
     if (text === undefined) {
       return undefined;
     }

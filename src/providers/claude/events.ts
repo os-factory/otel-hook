@@ -1,5 +1,5 @@
 import { createErrorInfo } from "../../errors/index.js";
-import type { ModelDescriptor } from "../../model/index.js";
+import { SESSION_START_SOURCES, type ModelDescriptor, type SessionStartSource } from "../../model/index.js";
 import { createEventFactory } from "../builder.js";
 import type { ProviderContext, ProviderParseInput, ProviderParseResult } from "../adapter.js";
 import { subagentInvocationIdFor } from "./identity.js";
@@ -64,6 +64,12 @@ const SESSION_END_REASON: Readonly<Record<string, SessionEndReason>> = Object.fr
 
 const mapSessionEndReason = (raw: string | undefined): SessionEndReason =>
   raw === undefined ? "unknown" : (SESSION_END_REASON[raw] ?? "unknown");
+
+/** `SessionStart.source` values Claude Code documents; anything else is not exported. */
+const startSourceOf = (raw: string | undefined): { readonly startSource?: SessionStartSource } => {
+  const known = SESSION_START_SOURCES.find((source) => source === raw);
+  return known === undefined ? {} : { startSource: known };
+};
 
 type CompactionTrigger = "automatic" | "manual" | "unknown";
 
@@ -164,6 +170,17 @@ export const parseClaudeCode = (
   // The session's own directory: where it runs before any tool names a path.
   const sessionHint = sessionCwdHint(payload.cwd);
   const sessionTarget = sessionHint === undefined ? {} : { targetHint: sessionHint };
+  /**
+   * Which prompt and which subagent every generation of this callback belongs
+   * to: Claude Code's `prompt_id`, and `agent_type` inside a subagent.
+   */
+  const generationOwner = {
+    ...(payload.prompt_id === undefined || payload.prompt_id.length > 256 ? {} : { promptId: payload.prompt_id }),
+    ...(payload.agent_id === undefined || payload.agent_type === undefined || payload.agent_type.length > 256
+      ? {}
+      : { subagentType: payload.agent_type }),
+  };
+
   const withUsage = (usage: ClaudeUsage | undefined) => {
     const normalized = normalizeClaudeUsage(usage);
     warnings.push(...normalized.warnings);
@@ -238,9 +255,28 @@ export const parseClaudeCode = (
         request.id ?? `anonymous:${String(startedAt)}:${String(endedAt)}:${String(request.usage.output_tokens)}`,
       ]);
       const model = request.model === undefined ? fallbackModel : { modelId: request.model };
-      factory.build({ type: "generation.start", generationId, model, occurredAt: startedAt });
+      // The request's own tool calls, for the core to resolve (ADR 0008, Wave 2).
+      const requestTools = (request.tool_targets ?? []).map((tool) => ({
+        write: tool.write,
+        hint: {
+          source: "tool-path" as const,
+          paths: [tool.path],
+          ...(tool.cwd === undefined ? {} : { baseDirectory: tool.cwd }),
+        },
+      }));
+      const withTools = requestTools.length === 0 ? {} : { requestTools };
+      factory.build({
+        type: "generation.start",
+        ...generationOwner,
+        ...withTools,
+        generationId,
+        model,
+        occurredAt: startedAt,
+      });
       factory.build({
         type: "generation.end",
+        ...generationOwner,
+        ...withTools,
         generationId,
         model,
         outcome: "ok",
@@ -256,6 +292,7 @@ export const parseClaudeCode = (
       factory.build({
         type: "session.start",
         sessionKind: "unknown",
+        ...startSourceOf(payload.source),
         agentName: "claude-code",
         ...(payload.model === undefined ? {} : { model: { modelId: payload.model } }),
         ...sessionTarget,
@@ -371,6 +408,7 @@ export const parseClaudeCode = (
         const models = generationModels(payload.model, undefined);
         factory.build({
           type: "generation.start",
+        ...generationOwner,
           generationId,
           model: models.request,
           ...(plan === undefined ? {} : { occurredAt: plan.earliestStart }),
@@ -380,6 +418,7 @@ export const parseClaudeCode = (
         }
         factory.build({
           type: "generation.end",
+        ...generationOwner,
           generationId,
           model: models.response,
           outcome: "ok",
@@ -446,6 +485,7 @@ export const parseClaudeCode = (
       const plan = planRequests(payload.usage_requests);
       factory.build({
         type: "generation.start",
+        ...generationOwner,
         generationId,
         model: models.request,
         ...startOfTurn(turnStartFor(payload.stop_hook_active), plan),
@@ -455,6 +495,7 @@ export const parseClaudeCode = (
       }
       factory.build({
         type: "generation.end",
+        ...generationOwner,
         generationId,
         model: models.response,
         outcome: "ok",
@@ -487,6 +528,7 @@ export const parseClaudeCode = (
       const plan = planRequests(payload.usage_requests);
       factory.build({
         type: "generation.start",
+        ...generationOwner,
         generationId,
         model: models.request,
         ...startOfTurn(turnStartFor(undefined), plan),
@@ -496,6 +538,7 @@ export const parseClaudeCode = (
       }
       factory.build({
         type: "generation.end",
+        ...generationOwner,
         generationId,
         model: models.response,
         outcome: mapStopFailureOutcome(payload.error_type),
@@ -518,11 +561,13 @@ export const parseClaudeCode = (
   }
 
   const targetHints = factory.targetHints();
+  const requestToolHints = factory.requestToolHints();
   return {
     status: "parsed",
     events: factory.events(),
     ...(warnings.length === 0 ? {} : { warnings }),
     ...(targetHints.size === 0 ? {} : { targetHints }),
+    ...(requestToolHints.size === 0 ? {} : { requestToolHints }),
     ...(payload.cwd === undefined || payload.cwd.length === 0 ? {} : { workspaceDirectory: payload.cwd }),
   };
 };

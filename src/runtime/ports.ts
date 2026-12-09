@@ -138,7 +138,24 @@ export const stateValueSchema = z.discriminatedUnion("kind", [
       })
       .optional(),
     /** Opaque digest of the last delivery folded in; makes a replay a no-op. */
-    appliedDelivery: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
+    appliedDelivery: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,128}$/)
+      .optional(),
+  }),
+  /**
+   * The work an agent last wrote in (`docs/session-context.md`, "Generations"):
+   * the declared worktree context of its last write, so a later invocation can
+   * attribute that agent's requests that name no worktree. Holds the screened
+   * attribute map only, never a path. `promptId` scopes a main thread's place to
+   * one turn.
+   */
+  z.strictObject({
+    kind: z.literal("agent-place"),
+    attributes: z
+      .record(z.string().min(1).max(255), z.union([z.string().max(2048), z.number(), z.boolean()]))
+      .refine((value) => Object.keys(value).length <= 64),
+    promptId: z.string().min(1).max(256).optional(),
   }),
   z.strictObject({
     kind: z.literal("read-cursor"),
@@ -215,21 +232,32 @@ export type TelemetryEmitOptions = {
 };
 
 export interface TelemetrySink {
-  emit(events: readonly CanonicalEvent[], options?: TelemetryEmitOptions): Promise<TelemetryEmitResult>;
+  emit(
+    events: readonly CanonicalEvent[],
+    options?: TelemetryEmitOptions,
+  ): Promise<TelemetryEmitResult>;
   flush(): Promise<void>;
   shutdown(): Promise<void>;
 }
 
-export const logLevelSchema = z.enum(["silent", "error", "warn", "info", "debug"]);
+export const logLevelSchema = z.enum([
+  "silent",
+  "error",
+  "warn",
+  "info",
+  "debug",
+]);
 export type LogLevel = z.infer<typeof logLevelSchema>;
 
-export const LOG_LEVEL_RANK: Readonly<Record<LogLevel, number>> = Object.freeze({
-  silent: 0,
-  error: 1,
-  warn: 2,
-  info: 3,
-  debug: 4,
-});
+export const LOG_LEVEL_RANK: Readonly<Record<LogLevel, number>> = Object.freeze(
+  {
+    silent: 0,
+    error: 1,
+    warn: 2,
+    info: 3,
+    debug: 4,
+  },
+);
 
 /**
  * Diagnostic logger.
@@ -259,6 +287,23 @@ export type LocatedWorktree = {
    * checkout that is gone, or a layout the locator cannot read.
    */
   readonly mainRoot?: string;
+  /**
+   * The worktree context a harness declared for this worktree
+   * (`docs/session-context.md`, "Worktree context"): read from the worktree's
+   * own git dir, else the repository's common git dir. Already screened; absent
+   * when there is none or it could not be used.
+   */
+  readonly workContext?: WorktreeContext;
+};
+
+/**
+ * Attributes a harness declared for a worktree, or for its whole repository,
+ * in `<git dir>/work-context.json`. Carries no path.
+ */
+export type WorktreeContext = {
+  /** `worktree`: the worktree's own declaration; `repository`: the common git dir's. */
+  readonly scope: "worktree" | "repository";
+  readonly attributes: Readonly<Record<string, string | number | boolean>>;
 };
 
 /**
@@ -270,6 +315,10 @@ export type LocatedWorktree = {
  * reject — any failure is `undefined` — and must not spawn processes.
  */
 export interface WorktreeLocator {
+  /**
+   * The worktree containing the path, with its declared worktree context when
+   * the implementation reads one.
+   */
   locate(absolutePath: string): Promise<LocatedWorktree | undefined>;
   /**
    * The repository key (`normalizeRepositoryKey`) of the `origin` remote of the
@@ -362,5 +411,7 @@ export type SessionContextRequest = {
  * version are all `undefined`, and the core then stamps nothing.
  */
 export interface SessionContextReader {
-  read(request: SessionContextRequest): Promise<readonly SessionContextSegment[] | undefined>;
+  read(
+    request: SessionContextRequest,
+  ): Promise<readonly SessionContextSegment[] | undefined>;
 }
