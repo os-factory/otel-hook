@@ -104,6 +104,23 @@ export const claudeUsageRequestSchema = z.object({
   started_at: z.number().int().min(0).optional(),
   /** When its response was complete: its last record. */
   ended_at: z.number().int().min(0).optional(),
+  /**
+   * The request's path-bearing tool calls (`tool_use` blocks), as the transcript
+   * reader found them. **Local paths**, in-process only: the adapter turns them
+   * into request hints the core resolves and drops (ADR 0008). An unusable list
+   * is dropped, never fatal.
+   */
+  tool_targets: z
+    .array(
+      z.object({
+        write: z.boolean(),
+        path: z.string().min(1).max(4096),
+        cwd: z.string().min(1).max(4096).optional(),
+      }),
+    )
+    .max(64)
+    .optional()
+    .catch(undefined),
 });
 export type ClaudeUsageRequest = z.infer<typeof claudeUsageRequestSchema>;
 

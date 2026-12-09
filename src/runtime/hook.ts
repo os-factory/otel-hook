@@ -1,3 +1,5 @@
+import * as path from "node:path";
+
 import { z } from "zod";
 
 import { DEFAULT_CONFIG, type OtelHookConfig } from "../config/schema.js";
@@ -62,15 +64,24 @@ import type {
   StateStore,
   TelemetrySink,
   TurnStartLedger,
+  WorktreeContext,
   WorktreeLocator,
 } from "./ports.js";
-import type { TargetHint } from "../model/target.js";
+import type { RequestToolHint, TargetHint } from "../model/target.js";
 import {
   DEFAULT_TARGET_RESOLUTION_BUDGET_MILLIS,
   resolveEventTargets,
 } from "./target-resolution.js";
 import { isStateLockContention, withOptionalSessionLock } from "../state/store.js";
-import { stampSessionContext } from "./session-context.js";
+import { stampAttribution, takesHomeContext } from "./work-context.js";
+import {
+  hasGenerations,
+  placeScopeOf,
+  planGenerationAttribution,
+  resolveRequestTools,
+  type AgentPlace,
+  type ResolvedRequestTool,
+} from "./generation-attribution.js";
 
 export const usageScopeSchema = z.enum(["session", "generation", "subagent"]);
 export type UsageScope = z.infer<typeof usageScopeSchema>;
@@ -334,6 +345,35 @@ const resolveWorkspaceRepositoryKey = async (
   }
 };
 
+/**
+ * The declared worktree context of the session's own directory, or `undefined` —
+ * on any failure, or when the budget runs out first. Never throws.
+ */
+const resolveHomeWorkContext = async (
+  locator: WorktreeLocator,
+  directory: string,
+  budgetMillis: number,
+): Promise<WorktreeContext | undefined> => {
+  if (!path.isAbsolute(directory)) {
+    return undefined;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), Math.max(0, budgetMillis));
+    timer.unref?.();
+  });
+  try {
+    const located = await Promise.race([locator.locate(directory).catch((): undefined => undefined), deadline]);
+    return located?.workContext;
+  } catch {
+    return undefined;
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+};
+
 const collectContentFacts = (event: CanonicalEvent): readonly ContentFact[] => {
   const facts: ContentFact[] = [];
   const push = (fact: ContentFact | undefined): void => {
@@ -393,6 +433,8 @@ const usageScopeOf = (
 
 const sequenceKey = (sessionId: string): string => `sequence:${sessionId}`;
 const sessionModelKey = (sessionId: string): string => `model:${sessionId}`;
+/** Beside the transcript cursor's key: one place per session and agent scope. */
+const agentPlaceKey = (sessionId: string, scope: string): string => `place:${sessionId}:${scope}`;
 const readCursorKey = (enricherId: string, sessionId: string, scope: string | undefined): string =>
   scope === undefined ? `cursor:${enricherId}:${sessionId}` : `cursor:${enricherId}:${sessionId}:${scope}`;
 
@@ -619,6 +661,51 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
         errorInfoFromThrown(thrown, { code: "state-store-failure", phase: "state", occurredAt: clock.now() }),
       );
       return undefined;
+    }
+  };
+
+  /**
+   * The places (`agent-place` state) of the agents whose generations are in the
+   * batch, by place scope. Fails open: an unreadable store costs the place.
+   */
+  const readAgentPlaces = async (
+    sessionId: string,
+    events: readonly CanonicalEvent[],
+  ): Promise<ReadonlyMap<string, AgentPlace>> => {
+    const places = new Map<string, AgentPlace>();
+    const scopes = new Set(
+      events
+        .filter((event) => event.type === "generation.start" || event.type === "generation.end")
+        .map(placeScopeOf),
+    );
+    for (const scope of scopes) {
+      try {
+        const record = await deps.stateStore.read(agentPlaceKey(sessionId, scope));
+        if (record?.value.kind === "agent-place") {
+          places.set(scope, {
+            attributes: record.value.attributes,
+            ...(record.value.promptId === undefined ? {} : { promptId: record.value.promptId }),
+          });
+        }
+      } catch {
+        // No place: the generation falls through to the next rule.
+      }
+    }
+    return places;
+  };
+
+  /** Persist each agent's place after a batch. Best-effort, like the reads. */
+  const writeAgentPlaces = async (sessionId: string, places: ReadonlyMap<string, AgentPlace>): Promise<void> => {
+    for (const [scope, place] of places) {
+      try {
+        await deps.stateStore.write(agentPlaceKey(sessionId, scope), {
+          kind: "agent-place",
+          attributes: { ...place.attributes },
+          ...(place.promptId === undefined ? {} : { promptId: place.promptId }),
+        });
+      } catch {
+        // A lost place costs a later request its `agent-place`, never the hook.
+      }
     }
   };
 
@@ -1074,6 +1161,7 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
             readonly batch: readonly CanonicalEvent[];
             readonly dropped: number;
             readonly targetHints?: ReadonlyMap<EventId, TargetHint>;
+            readonly requestToolHints?: ReadonlyMap<EventId, readonly RequestToolHint[]>;
             readonly workspaceDirectory?: string;
           };
 
@@ -1271,6 +1359,7 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
           batch,
           dropped: screened.dropped,
           ...(parsed.targetHints === undefined ? {} : { targetHints: parsed.targetHints }),
+          ...(parsed.requestToolHints === undefined ? {} : { requestToolHints: parsed.requestToolHints }),
           ...(parsed.workspaceDirectory === undefined ? {} : { workspaceDirectory: parsed.workspaceDirectory }),
         };
       };
@@ -1342,6 +1431,26 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
 
       // Outside the session lock on purpose: this is filesystem I/O, bounded by
       // its own budget, and must not lengthen the critical section peers wait on.
+      const budgetMillis = deps.targetResolutionBudgetMillis ?? DEFAULT_TARGET_RESOLUTION_BUDGET_MILLIS;
+      // The session's own directory, for its declared worktree context: started
+      // now so it runs beside target resolution, under the same budget.
+      const homeContext =
+        !suppress &&
+        deps.worktreeLocator !== undefined &&
+        prepared.workspaceDirectory !== undefined &&
+        batch.some(takesHomeContext)
+          ? resolveHomeWorkContext(deps.worktreeLocator, prepared.workspaceDirectory, budgetMillis)
+          : Promise.resolve(undefined);
+      // The tool calls behind each model request (Wave 2), resolved beside the
+      // targets under the same budget. Local paths in, attribute maps out.
+      const requestTools =
+        !suppress &&
+        deps.worktreeLocator !== undefined &&
+        prepared.requestToolHints !== undefined &&
+        prepared.requestToolHints.size > 0
+          ? resolveRequestTools(prepared.requestToolHints, deps.worktreeLocator, budgetMillis)
+          : Promise.resolve(new Map<EventId, readonly ResolvedRequestTool[]>());
+      let targetContexts: ReadonlyMap<EventId, WorktreeContext> | undefined;
       if (
         !suppress &&
         deps.worktreeLocator !== undefined &&
@@ -1353,9 +1462,10 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
           hints: prepared.targetHints,
           locator: deps.worktreeLocator,
           privacy,
-          budgetMillis: deps.targetResolutionBudgetMillis ?? DEFAULT_TARGET_RESOLUTION_BUDGET_MILLIS,
+          budgetMillis,
         });
         batch = targeted.events;
+        targetContexts = targeted.workContexts;
         if (targeted.timedOut) {
           logger.debug("worktree target resolution exceeded its budget", {
             "provider.id": detection.providerId,
@@ -1364,17 +1474,44 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
         }
       }
 
-      // Session context: a core step, never adapter code (ADR 0003), outside the
-      // session lock like target resolution. One bounded read of the file for this
-      // invocation's session — for a subagent event that is its parent's session,
+      // Attribution: a core step, never adapter code (ADR 0003), outside the
+      // session lock like target resolution. Per event, most specific first: the
+      // worktree context of its own target, of the session's directory, then the
+      // session context (ADR 0009) — one bounded read of the file for this
+      // invocation's session; for a subagent event that is its parent's session,
       // because events carry the invocation's session id, never the subagent's.
       // Always run, so an event can only ever carry the core's stamp.
-      batch = stampSessionContext(
-        batch,
+      const segments =
         !suppress && batch.length > 0 && deps.sessionContext !== undefined
           ? await readSessionContext(deps.sessionContext, detection.providerId, identity.sessionId)
-          : undefined,
-      );
+          : undefined;
+      const home = await homeContext;
+      // Per-request rules for generations: the request's own tool calls, then
+      // the place its agent last wrote in, persisted beside the transcript
+      // cursor so it outlives this process (`agent-place` state, no path).
+      const generationPlan =
+        !suppress && hasGenerations(batch)
+          ? planGenerationAttribution(
+              batch,
+              await requestTools,
+              await readAgentPlaces(identity.sessionId, batch),
+            )
+          : undefined;
+      batch = stampAttribution(batch, {
+        ...(segments === undefined ? {} : { segments }),
+        ...(targetContexts === undefined ? {} : { targetContexts }),
+        ...(home === undefined ? {} : { homeContext: home }),
+        ...(generationPlan === undefined
+          ? {}
+          : {
+              requestContexts: generationPlan.requestContexts,
+              placeContexts: generationPlan.placeContexts,
+            }),
+        ...(batch.length === 0 ? {} : { turnEndMillis: Math.max(...batch.map((event) => event.occurredAt)) }),
+      });
+      if (generationPlan !== undefined) {
+        await writeAgentPlaces(identity.sessionId, generationPlan.finalPlaces);
+      }
 
       // Routing only (scoped destinations): the repository the session's own
       // directory belongs to, for events no context stamp names one for. Read only

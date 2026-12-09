@@ -3,6 +3,7 @@ import * as path from "node:path";
 
 import { normalizeRepositoryKey } from "../config/repository-key.js";
 import type { LocatedWorktree, WorktreeLocator } from "./ports.js";
+import { readWorktreeContext } from "./work-context.js";
 
 /**
  * Filesystem {@link WorktreeLocator}: finds the git worktree containing a path
@@ -42,6 +43,12 @@ import type { LocatedWorktree, WorktreeLocator } from "./ports.js";
  * URL itself, with any credentials in it, never leaves this module. Includes,
  * `insteadOf` rewrites and per-worktree config are not followed: a remote that
  * needs them names no key, which is the safe answer for routing.
+ *
+ * The worktree's declared context (`work-context.json`, see `work-context.ts`)
+ * is read with the probe: the worktree's own git dir first, then the common git
+ * dir, at most 16 KiB each. It shares the probe's cache, so a rewritten file is
+ * seen within the cache lifetime. A context that cannot be used costs only
+ * `workContext`, never the worktree.
  *
  * Everything is bounded: walk depth, bytes read per file, and cache size. Every
  * failure is `undefined`; nothing throws.
@@ -271,9 +278,17 @@ const probeDirectory = async (directory: string): Promise<Probe> => {
   const { configDir, ...repository }: Repository = info.isDirectory()
     ? { kind: "main", mainRoot: directory, configDir: gitDir }
     : await repositoryOf(directory, gitDir);
+  // The harness's declaration for this worktree, else for its repository. Read
+  // with the rest of the probe, so it shares its cache and its time budget.
+  const workContext = await readWorktreeContext(gitDir, configDir);
   return {
     kind: "worktree",
-    located: { root: directory, ...(branch === undefined ? {} : { branch }), ...repository },
+    located: {
+      root: directory,
+      ...(branch === undefined ? {} : { branch }),
+      ...repository,
+      ...(workContext === undefined ? {} : { workContext }),
+    },
     configDir: configDir ?? "",
   };
 };

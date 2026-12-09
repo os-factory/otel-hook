@@ -383,3 +383,21 @@ subagent in the background unless asked not to (the parent's turn ends first,
 and the subagent's completion notice starts another turn in the same process),
 and a `--resume`d process prints the session's running total in its
 `modelUsage`, not its own turn's.
+
+## Attribution of request generations
+
+With `readTranscriptUsage`, the hook runtime also reads each request's
+`tool_use` blocks — the tool name and the one path field `claude/target.ts`
+reads (`file_path`, `notebook_path`, `path`), nothing else of the input — and
+attaches them to the request as in-process hints. The core resolves them through
+the worktree locator and drops them; no path is exported. Each request
+generation is then attributed by the first rule that declares work:
+`request-tools`, `agent-place`, `session-home`, `session-context` (falling
+forward to a segment that opens later in the same turn), `parent` for a
+subagent, else nothing ([session context, Precedence](session-context.md#precedence)).
+The agent's place is persisted beside its transcript cursor.
+
+Generations carry `otelhook.prompt.id` (`prompt_id`) and, inside a subagent,
+`otelhook.subagent.type` (`agent_type`). `SessionStart.source` (`startup`,
+`resume`, `clear`, `compact`, `fork`) is exported as `otelhook.session.source`
+on the session start; `otelhook.session.kind` stays `unknown` for Claude Code.

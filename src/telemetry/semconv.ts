@@ -30,10 +30,18 @@ import {
   ATTR_OTELHOOK_TARGET_WORKTREE_KIND,
   ATTR_VCS_REF_HEAD_NAME,
   exportIdentityAttributes,
+  generationOwnerAttributes,
   profileAttributes,
   targetAttributes,
   usageTemporalityAttributes,
 } from "./export-identity.js";
+
+/**
+ * `otelhook.attribution.source`: where a record's work attributes came from
+ * (`docs/session-context.md`, "Precedence"). Set on every span and log record by
+ * `exportIdentityAttributes`.
+ */
+export { ATTR_OTELHOOK_ATTRIBUTION_SOURCE } from "./export-identity.js";
 
 const SCOPE_NAME = "@osfactory/otel-hook";
 
@@ -292,6 +300,7 @@ export const startOnlySpanAttributes = (event: CanonicalEvent): Attributes => {
     // the session span a later `session.end` process exports still names it.
     case "session.start":
       return {
+        ...(event.startSource === undefined ? {} : { "otelhook.session.source": event.startSource }),
         ...(event.agentName === undefined ? {} : { [ATTR_OTELHOOK_AGENT_NAME]: event.agentName }),
         ...(event.agentVersion === undefined
           ? {}
@@ -599,6 +608,8 @@ const buildLifecycleSpan = (
         // The provider's own id for this unit of work (Cursor generation,
         // Codex turn): the key a consumer stores a usage observation under.
         [ATTR_OTELHOOK_GENERATION_ID]: group.ref.scopeKey,
+        ...(start === undefined ? {} : generationOwnerAttributes(start)),
+        ...(end === undefined ? {} : generationOwnerAttributes(end)),
         ...(end?.outcome === undefined ? {} : { [ATTR_OTELHOOK_OUTCOME]: end.outcome }),
         ...usageAttributes(end?.usage, false),
         ...(end?.usage === undefined || end.usagePartial === undefined

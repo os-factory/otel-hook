@@ -107,6 +107,18 @@ Identity, identical to the span mapping and derived from the same fields:
 | `otelhook.provider.id`, `otelhook.provider.version` | attributed provider |
 | `otelhook.workspace.id` | opaque `<scheme>:<token>` handle; never a path |
 | `otelhook.subagent.id` | the provider's own subagent id (Claude Code `agent_id`), on every record of an event emitted inside a subagent, including a subagent's own `generation.*` records (Claude Code `SubagentStop` with transcript usage, issue #68); absent otherwise |
+| `otelhook.attribution.source` | where the record's work attributes (`factory.*`, `vcs.repository.url.full`, …) came from: `tool-target` (the worktree context of the event's own target) \| `request-tools` (a model request's own tool calls landed in one worktree that declares work) \| `agent-place` (the worktree that declares work its agent last wrote in) \| `session-home` (the worktree context of the session's directory) \| `session-context` (the session context, ADR 0009) \| `parent` (a subagent's request took its parent session's answer) \| `resource` (the Resource's passthrough namespaces) \| `none`. On every span and log record; see [Session context, Precedence](session-context.md#precedence) |
+
+`session.start` records also carry `otelhook.session.kind` (`interactive` \|
+`non-interactive` \| `unknown`) and, when the provider reports what started the
+session, `otelhook.session.source` — Claude Code's `SessionStart.source`:
+`startup` \| `resume` \| `clear` \| `compact` \| `fork`; absent for any other or
+no value.
+
+`generation.start` / `generation.end` records (and the generation span) carry
+`otelhook.prompt.id`, the provider's prompt id (Claude Code `prompt_id`), when
+the payload names one, and inside a subagent `otelhook.subagent.type` (Claude
+Code `agent_type`).
 
 ### Worktree target
 

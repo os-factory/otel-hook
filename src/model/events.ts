@@ -60,6 +60,24 @@ const outcomeSchema = z.enum(["ok", "error", "cancelled", "timeout", "denied", "
 export type EventOutcome = z.infer<typeof outcomeSchema>;
 
 /**
+ * Where the work attributes on a record came from, most specific first. Wave-2
+ * values (`request-tools`, `agent-place`, `parent`) are reserved for
+ * per-request resolution and not produced yet.
+ */
+export const ATTRIBUTION_SOURCES = Object.freeze([
+  "tool-target",
+  "request-tools",
+  "agent-place",
+  "session-home",
+  "session-context",
+  "parent",
+  "resource",
+  "none",
+] as const);
+export const attributionSourceSchema = z.enum(ATTRIBUTION_SOURCES);
+export type AttributionSource = z.infer<typeof attributionSourceSchema>;
+
+/**
  * Fields present on every canonical event.
  *
  * Identity fields are duplicated onto each event rather than referenced through
@@ -90,14 +108,36 @@ const baseEventFields = {
    * never by an adapter.
    */
   contextAttributes: z.record(z.string().min(1).max(255), z.union([z.string(), z.number(), z.boolean()])).optional(),
+  /**
+   * Where `contextAttributes` came from (`docs/session-context.md`,
+   * "Precedence"): the worktree context of the event's own target, of the
+   * session's directory, or the session context. Absent when the event carries
+   * no context. Set by the core only, never by an adapter.
+   */
+  attributionSource: attributionSourceSchema.optional(),
 } as const;
+
+export const SESSION_KINDS = Object.freeze(["interactive", "non-interactive", "unknown"] as const);
+export const sessionKindSchema = z.enum(SESSION_KINDS);
+export type SessionKind = z.infer<typeof sessionKindSchema>;
+
+/** How a provider says a session started (Claude Code `SessionStart.source`). */
+export const SESSION_START_SOURCES = Object.freeze(["startup", "resume", "clear", "compact", "fork"] as const);
+export const sessionStartSourceSchema = z.enum(SESSION_START_SOURCES);
+export type SessionStartSource = z.infer<typeof sessionStartSourceSchema>;
 
 const event = <TShape extends z.ZodRawShape>(shape: TShape) =>
   z.strictObject({ ...baseEventFields, ...shape });
 
 export const sessionStartEventSchema = event({
   type: z.literal("session.start"),
-  sessionKind: z.enum(["interactive", "non-interactive", "unknown"]),
+  /** Who drives the session; `unknown` when the provider does not say. */
+  sessionKind: sessionKindSchema,
+  /**
+   * What started the session, when the provider reports it (Claude Code's
+   * `SessionStart.source`). Absent for any other or no value.
+   */
+  startSource: sessionStartSourceSchema.optional(),
   agentName: nonEmptyStringSchema.optional(),
   agentVersion: nonEmptyStringSchema.optional(),
   model: modelDescriptorSchema.optional(),
@@ -123,10 +163,21 @@ export const promptSubmittedEventSchema = event({
   target: workspaceTargetSchema.optional(),
 });
 
+/**
+ * Generation fields that say which prompt and which subagent a model request
+ * belongs to: the provider's own prompt id (Claude Code `prompt_id`) and, inside
+ * a subagent, its type (Claude Code `agent_type`). Opaque identifiers, bounded.
+ */
+const generationOwnerFields = {
+  promptId: z.string().min(1).max(256).optional(),
+  subagentType: z.string().min(1).max(256).optional(),
+} as const;
+
 export const generationStartEventSchema = event({
   type: z.literal("generation.start"),
   generationId: nonEmptyStringSchema,
   model: modelDescriptorSchema,
+  ...generationOwnerFields,
   requestedMaxOutputTokens: tokenCountSchema.optional(),
   inputContent: contentFactsSchema.optional(),
 });
@@ -135,6 +186,7 @@ export const generationEndEventSchema = event({
   type: z.literal("generation.end"),
   generationId: nonEmptyStringSchema,
   model: modelDescriptorSchema,
+  ...generationOwnerFields,
   outcome: outcomeSchema,
   stopReason: nonEmptyStringSchema.optional(),
   durationMillis: durationMillisSchema.optional(),

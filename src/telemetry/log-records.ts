@@ -21,6 +21,7 @@ import type { CanonicalEvent, CanonicalEventType } from "../model/events.js";
 import type { CanonicalUsage } from "../model/usage.js";
 import {
   exportIdentityAttributes,
+  generationOwnerAttributes,
   targetAttributes,
   usageTemporalityAttributes,
 } from "./export-identity.js";
@@ -155,6 +156,8 @@ const ATTR_OTELHOOK_SUBAGENT_TYPE = "otelhook.subagent.type";
 const ATTR_OTELHOOK_AGENT_NAME = "otelhook.agent.name";
 const ATTR_OTELHOOK_AGENT_VERSION = "otelhook.agent.version";
 const ATTR_OTELHOOK_SESSION_KIND = "otelhook.session.kind";
+/** What started the session (`startup`, `resume`, `clear`, `compact`, `fork`); absent when unknown. */
+const ATTR_OTELHOOK_SESSION_SOURCE = "otelhook.session.source";
 const ATTR_OTELHOOK_PROMPT_SOURCE = "otelhook.prompt.source";
 const ATTR_OTELHOOK_PROMPT_TURN_INDEX = "otelhook.prompt.turn_index";
 const ATTR_OTELHOOK_GENERATION_ID = "otelhook.generation.id";
@@ -396,6 +399,7 @@ const eventAttributes = (event: CanonicalEvent): Attributes => {
     case "session.start":
       return {
         [ATTR_OTELHOOK_SESSION_KIND]: event.sessionKind,
+        ...(event.startSource === undefined ? {} : { [ATTR_OTELHOOK_SESSION_SOURCE]: event.startSource }),
         ...(event.agentName === undefined ? {} : { [ATTR_OTELHOOK_AGENT_NAME]: event.agentName }),
         ...(event.agentVersion === undefined
           ? {}
@@ -424,6 +428,7 @@ const eventAttributes = (event: CanonicalEvent): Attributes => {
         [ATTR_OTELHOOK_GENERATION_ID]: event.generationId,
         [ATTR_GEN_AI_REQUEST_MODEL]: event.model.modelId,
         ...(event.model.vendor === undefined ? {} : { [ATTR_GEN_AI_SYSTEM]: event.model.vendor }),
+        ...generationOwnerAttributes(event),
       };
     case "generation.end":
       return {
@@ -432,6 +437,7 @@ const eventAttributes = (event: CanonicalEvent): Attributes => {
         [ATTR_GEN_AI_RESPONSE_MODEL]: event.model.modelId,
         ...(event.model.vendor === undefined ? {} : { [ATTR_GEN_AI_SYSTEM]: event.model.vendor }),
         [ATTR_OTELHOOK_OUTCOME]: event.outcome,
+        ...generationOwnerAttributes(event),
         ...(event.stopReason === undefined ? {} : { [ATTR_OTELHOOK_STOP_REASON]: event.stopReason }),
         ...usageAttributes(event.usage),
         ...(event.usage === undefined || event.usagePartial === undefined

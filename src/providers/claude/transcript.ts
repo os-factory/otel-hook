@@ -4,7 +4,13 @@ import path from "node:path";
 
 import type { PayloadEnricher, PayloadEnrichment, ReadCursor } from "../../runtime/ports.js";
 import { CLAUDE_CODE_PROVIDER_ID } from "./detect.js";
-import { sumClaudeUsage, toUsageRequestPayload, type ClaudeTranscriptRequest } from "./requests.js";
+import {
+  sumClaudeUsage,
+  toUsageRequestPayload,
+  type ClaudeRequestTool,
+  type ClaudeTranscriptRequest,
+} from "./requests.js";
+import { claudeTargetHint } from "./target.js";
 import type { ClaudeUsage } from "./schema.js";
 import { coerceClaudeUsage } from "./usage.js";
 
@@ -35,8 +41,12 @@ import { coerceClaudeUsage } from "./usage.js";
  * - a read is capped in bytes and raced against a time budget;
  * - a malformed or truncated line is skipped, never fatal.
  *
- * Nothing but model ids and numeric counters leaves this module: a record's
- * content (prompt, response, thinking, tool input) is parsed only to be dropped.
+ * Nothing but model ids, numeric counters and — for each request's tool calls —
+ * the tool's name class (write or not) and the one path its input names leaves
+ * this module. That path is a local, in-process hint the core resolves to a
+ * declared worktree context and drops (ADR 0008); it is never exported. Every
+ * other part of a record's content (prompt, response, thinking, the rest of a
+ * tool input) is parsed only to be dropped.
  */
 
 export type ClaudeTranscriptUnavailableReason =
@@ -112,7 +122,53 @@ const isTranscriptPath = (transcriptPath: unknown): transcriptPath is string =>
 const isRecordOfAgent = (record: Record<string, unknown>, agentId: string): boolean =>
   record.isSidechain === true && (typeof record.agentId !== "string" || record.agentId === agentId);
 
-type AssistantRecord = { readonly id?: string; readonly model?: string; readonly usage?: ClaudeUsage };
+type AssistantRecord = {
+  readonly id?: string;
+  readonly model?: string;
+  readonly usage?: ClaudeUsage;
+  /** Path-bearing tool calls of this record. Local paths: in-process only. */
+  readonly tools?: readonly ClaudeRequestTool[];
+};
+
+/** Tools whose call changes the file it names. Reads never move an agent's place. */
+const WRITE_TOOLS: ReadonlySet<string> = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
+
+/** Most tool calls kept per request; the request hint bound. */
+const MAX_TOOLS_PER_REQUEST = 64;
+
+/**
+ * The path-bearing `tool_use` blocks of one assistant record: the tool's name,
+ * whether it writes, and the path its input names — the same fields
+ * `claudeTargetHint` reads, and nothing else of the input. A tool that names no
+ * path is not kept: it is no evidence of a place.
+ */
+const toolsOf = (message: Record<string, unknown>, cwd: unknown): readonly ClaudeRequestTool[] => {
+  if (!Array.isArray(message.content)) {
+    return [];
+  }
+  const base = typeof cwd === "string" && cwd.length > 0 && path.isAbsolute(cwd) ? cwd : undefined;
+  const tools: ClaudeRequestTool[] = [];
+  for (const block of message.content.slice(0, MAX_TOOLS_PER_REQUEST * 4)) {
+    const entry = asRecord(block);
+    if (entry?.type !== "tool_use" || typeof entry.name !== "string") {
+      continue;
+    }
+    const hint = claudeTargetHint(entry.name, entry.input, base);
+    const target = hint?.source === "tool-path" ? hint.paths[0] : undefined;
+    if (target === undefined) {
+      continue;
+    }
+    tools.push({
+      write: WRITE_TOOLS.has(entry.name),
+      path: target,
+      ...(hint?.baseDirectory === undefined ? {} : { baseDirectory: hint.baseDirectory }),
+    });
+    if (tools.length >= MAX_TOOLS_PER_REQUEST) {
+      break;
+    }
+  }
+  return tools;
+};
 
 /** Record types whose timestamp marks a step of the conversation thread. */
 const THREAD_RECORD_TYPES: ReadonlySet<unknown> = new Set(["user", "assistant", "system"]);
@@ -163,6 +219,7 @@ const assistantOf = (record: Record<string, unknown>): AssistantRecord | undefin
   if (model === undefined && usage === undefined) {
     return undefined;
   }
+  const tools = toolsOf(message, record.cwd);
   // `message.id` names the API response; `requestId` the API request. Both
   // repeat on every record of one request, so either keys it.
   const id = [message.id, record.requestId].find(
@@ -172,6 +229,7 @@ const assistantOf = (record: Record<string, unknown>): AssistantRecord | undefin
     ...(id === undefined ? {} : { id }),
     ...(model === undefined ? {} : { model }),
     ...(usage === undefined ? {} : { usage }),
+    ...(tools.length === 0 ? {} : { tools }),
   };
 };
 
@@ -437,6 +495,8 @@ export const readClaudeTranscriptRange = async (
     const complete = bytes.subarray(0, endOffset - fromOffset).toString("utf8");
     type Request = {
       record: AssistantRecord;
+      /** Every record of a request may hold a tool call: they add up, unlike usage. */
+      tools: ClaudeRequestTool[];
       readonly startedAtMillis?: number;
       endedAtMillis?: number;
     };
@@ -462,12 +522,18 @@ export const readClaudeTranscriptRange = async (
           const sentAt = previous !== undefined && (timestamp === undefined || previous <= timestamp) ? previous : timestamp;
           requests.set(key, {
             record,
+            tools: [...(record.tools ?? [])],
             ...(sentAt === undefined ? {} : { startedAtMillis: sentAt }),
             ...(timestamp === undefined ? {} : { endedAtMillis: timestamp }),
           });
         } else {
           // The last record of a request carries its final usage, so it replaces the earlier ones.
           existing.record = record;
+          for (const tool of record.tools ?? []) {
+            if (existing.tools.length < MAX_TOOLS_PER_REQUEST) {
+              existing.tools.push(tool);
+            }
+          }
           if (timestamp !== undefined) {
             existing.endedAtMillis = Math.max(existing.endedAtMillis ?? timestamp, timestamp);
           }
@@ -480,7 +546,7 @@ export const readClaudeTranscriptRange = async (
         previous = timestamp;
       }
     }
-    const withUsage = [...requests.values()].flatMap(({ record, startedAtMillis, endedAtMillis }) =>
+    const withUsage = [...requests.values()].flatMap(({ record, tools, startedAtMillis, endedAtMillis }) =>
       record.usage === undefined
         ? []
         : [
@@ -490,6 +556,7 @@ export const readClaudeTranscriptRange = async (
               usage: record.usage,
               ...(startedAtMillis === undefined ? {} : { startedAtMillis }),
               ...(endedAtMillis === undefined ? {} : { endedAtMillis }),
+              ...(tools.length === 0 ? {} : { tools }),
             } satisfies ClaudeTranscriptRequest,
           ],
     );

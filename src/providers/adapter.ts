@@ -8,7 +8,7 @@ import {
   type ModelDescriptor,
 } from "../model/events.js";
 import type { IdentityClaim, InvocationIdentity } from "../model/identity.js";
-import type { TargetHint } from "../model/target.js";
+import type { RequestToolHint, TargetHint } from "../model/target.js";
 import {
   detectionConfidenceSchema,
   nonEmptyStringSchema,
@@ -270,6 +270,13 @@ export type ProviderParseResult =
        * the event's `target` and discards it. Use `EventFactory.targetHints()`.
        */
       readonly targetHints?: ReadonlyMap<EventId, TargetHint>;
+      /**
+       * The tool calls behind each model-request generation, keyed by event id
+       * (ADR 0008, Wave 2). Local paths, in-process only, like `targetHints`: the
+       * core resolves them to declared worktree contexts and discards them. Use
+       * `EventFactory.requestToolHints()`.
+       */
+      readonly requestToolHints?: ReadonlyMap<EventId, readonly RequestToolHint[]>;
       /**
        * The session's own directory (the payload's `cwd` or single workspace
        * root), absolute. **A local path, in-process only**: the core reads the

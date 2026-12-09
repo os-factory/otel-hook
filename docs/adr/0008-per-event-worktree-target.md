@@ -1,6 +1,6 @@
 # ADR 0008: The core resolves which git worktree a tool event targeted
 
-- Status: accepted, amended 2026-11-14 ([repository and worktree kind](#amendment-repository-and-worktree-kind)),
+- Status: accepted, amended 2026-11-14 ([repository and worktree kind](#amendment-repository-and-worktree-kind)), amendments proposed 2026-12-09 ([declared context](#amendment-proposed-the-worktrees-declared-context), [request tool hints](#amendment-proposed-request-tool-hints)),
   2026-11-15 ([the session's own worktree](#amendment-the-sessions-own-worktree))
 - Date: 2026-11-12
 - Milestone: M3 (attribution evidence)
@@ -191,6 +191,69 @@ hook payload named the worktree all along.
   call actually reached.
 - Two more events per session pay the bounded, cached locator probe. No new path
   leaves the process.
+
+## Amendment (proposed): the worktree's declared context
+
+- Status: proposed
+- Date: 2026-12-09
+
+### Context
+
+A harness that runs several attempts side by side gives each one its own linked
+worktree. The locator already finds the worktree a tool call touched, but a
+consumer can only turn that into *which piece of work* by mapping paths,
+repository URLs or branch names back to it — all of which go stale (a branch is
+renamed, a worktree is reused) and some of which must not leave the machine.
+
+### Decision
+
+1. **The harness declares, the locator reads.** A harness writes
+   `<git dir>/work-context.json` — version 1, scope `worktree` | `repository`, an
+   attribute map — into the worktree's own git dir (a linked worktree's
+   `.git/worktrees/<name>`, a main worktree's `.git`). A repository-wide file,
+   scope `repository`, lives in the common git dir.
+2. **Lookup, per located worktree:** the worktree's own git dir; else the common
+   git dir, used **only** when its scope is `repository`. For a main worktree both
+   are the same file. A `worktree`-scope file in the common dir is the main
+   worktree's own declaration and never applies to a linked worktree.
+3. **Bounded and inside the probe.** At most 16 KiB per file, two reads at most,
+   inside the cached probe (5 s) and the resolution budget (50 ms). Missing,
+   unreadable, oversized, invalid JSON or a version other than 1 is absent.
+4. **Screened like session context** (ADR 0009), minus `vcs.ref.head.name` (git
+   says the branch). A `repository`-scope file keeps `vcs.repository.url.full`
+   only. `LocatedWorktree.workContext` carries the result; no path is read from
+   or added by it, and nothing of it is exported unless the attribution step
+   (ADR 0009 amendment) stamps it.
+5. Still no `git` spawn, no scan, no adapter involvement (ADR 0003).
+
+### Consequences
+
+- Attribution survives branch renames and needs no mapping server-side.
+- Any process able to write a worktree's git dir can declare its attributes —
+  the same trust as its `HEAD`.
+- A rewritten file is seen within the probe cache lifetime.
+
+## Amendment (proposed): request tool hints
+
+- Status: proposed
+- Date: 2026-12-09
+
+### Decision
+
+1. A model-request generation may carry **request tool hints**: the request's
+   path-bearing tool calls (`tool-path` only) and whether each writes. Like a
+   target hint they are in-process only — off the event, never persisted, never
+   exported (`EventFactory.requestToolHints()`, `ProviderParseResult.requestToolHints`).
+2. For Claude Code they come from the transcript the hook runtime already reads
+   with `readTranscriptUsage` (the sanctioned exception, AGENTS.md): only the
+   tool name and the one path field `claude/target.ts` reads. The adapter still
+   reads no file.
+3. The core resolves them through the same `WorktreeLocator`, under the same
+   budget, into declared worktree contexts (decision of the amendment above), and
+   keeps only those attribute maps.
+4. An agent's place — the declared context of its last write — is persisted as
+   an `agent-place` state value beside its transcript cursor: an attribute map,
+   never a path.
 
 ## Alternatives considered
 

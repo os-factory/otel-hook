@@ -271,7 +271,8 @@ describe("a stamped event on every signal", () => {
     for (const attributes of [...spans.map((span) => span.attributes), ...records.map((record) => record.attributes)]) {
       expect(attributes["factory.attempt.id"]).toBe("attempt-a");
       expect(attributes["factory.slot.id"]).toBe("1");
-      expect(attributes["factory.work_unit.id"]).toBe("wu-7");
+      // The context declares work, so it replaces the Resource's whole factory set.
+      expect(attributes["factory.work_unit.id"]).toBeUndefined();
       expect(attributes["session.id"]).toBe("ses-ctx-1");
       expect(Object.keys(attributes).some((key) => key.startsWith("factory.local"))).toBe(false);
     }

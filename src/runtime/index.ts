@@ -8,3 +8,5 @@ export * from "./hook.js";
 export * from "./git-worktree.js";
 export * from "./target-resolution.js";
 export * from "./session-context.js";
+export * from "./work-context.js";
+export * from "./generation-attribution.js";

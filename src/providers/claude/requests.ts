@@ -1,6 +1,18 @@
 import type { ClaudeUsage, ClaudeUsageRequest } from "./schema.js";
 
 /**
+ * One path-bearing tool call of a model request, read from the transcript.
+ * **A local path**, in-process only: the core resolves it (ADR 0008) and drops it.
+ */
+export type ClaudeRequestTool = {
+  /** Whether the tool changes the file it names (Write, Edit, MultiEdit, NotebookEdit). */
+  readonly write: boolean;
+  readonly path: string;
+  /** The record's `cwd`, which a relative path resolves against. */
+  readonly baseDirectory?: string;
+};
+
+/**
  * One model request (one API call) of a Claude Code turn, as read from its
  * transcript (issue #82): its own usage and when it ran.
  *
@@ -24,6 +36,8 @@ export type ClaudeTranscriptRequest = {
   readonly startedAtMillis?: number;
   /** Timestamp of the request's last record: when its response was complete. */
   readonly endedAtMillis?: number;
+  /** The request's path-bearing tool calls, in order. */
+  readonly tools?: readonly ClaudeRequestTool[];
 };
 
 const cacheCreationOf = (usage: ClaudeUsage): number =>
@@ -73,7 +87,19 @@ export const toUsageRequestPayload = (
   ...(request.endedAtMillis === undefined
     ? {}
     : { ended_at: request.endedAtMillis }),
+  ...(request.tools === undefined || request.tools.length === 0
+    ? {}
+    : {
+        tool_targets: request.tools.map((tool) => ({
+          write: tool.write,
+          path: tool.path,
+          ...(tool.baseDirectory === undefined ? {} : { cwd: tool.baseDirectory }),
+        })),
+      }),
 });
+
+/** Most tool targets a merged run keeps: the request hint bound. */
+const MAX_MERGED_TOOL_TARGETS = 64;
 
 const mergeRun = (run: readonly ClaudeUsageRequest[]): ClaudeUsageRequest => {
   const first = run[0];
@@ -88,6 +114,7 @@ const mergeRun = (run: readonly ClaudeUsageRequest[]): ClaudeUsageRequest => {
   const starts = run.flatMap((request) =>
     request.started_at === undefined ? [] : [request.started_at],
   );
+  const tools = run.flatMap((request) => request.tool_targets ?? []);
   const ends = run.flatMap((request) =>
     request.ended_at === undefined ? [] : [request.ended_at],
   );
@@ -104,6 +131,7 @@ const mergeRun = (run: readonly ClaudeUsageRequest[]): ClaudeUsageRequest => {
     usage: sumClaudeUsage(run.map((request) => request.usage)),
     ...(starts.length === 0 ? {} : { started_at: Math.min(...starts) }),
     ...(ends.length === 0 ? {} : { ended_at: Math.max(...ends) }),
+    ...(tools.length === 0 ? {} : { tool_targets: tools.slice(0, MAX_MERGED_TOOL_TARGETS) }),
   };
 };
 
