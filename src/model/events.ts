@@ -157,6 +157,12 @@ export const sessionEndEventSchema = event({
 export const promptSubmittedEventSchema = event({
   type: z.literal("prompt.submitted"),
   promptSource: z.enum(["user", "automation", "resumed", "unknown"]),
+  /**
+   * The provider's own id of this prompt (Claude Code `prompt_id`): the same
+   * value the turn's generations carry, so a consumer can join the prompt to
+   * them. Opaque, bounded.
+   */
+  promptId: z.string().min(1).max(256).optional(),
   content: contentFactSchema.optional(),
   turnIndex: z.number().int().min(0).optional(),
   /** The git worktree the session runs in, resolved by the core (ADR 0008). */

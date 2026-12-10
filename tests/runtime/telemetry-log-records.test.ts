@@ -277,6 +277,30 @@ describe("canonical log mapping: bounds and malformed input", () => {
   });
 });
 
+describe("canonical log mapping: prompt id", () => {
+  it("puts the provider's prompt id on the prompt record, as on its generations", () => {
+    const result = map([
+      build({ type: "prompt.submitted", promptSource: "user", promptId: "prompt-7" }),
+      build({
+        type: "generation.end",
+        generationId: "gen-7",
+        model: { modelId: "m" },
+        outcome: "ok",
+        promptId: "prompt-7",
+      }),
+    ]);
+    expect(result.records.map((record) => record.attributes["otelhook.prompt.id"])).toEqual([
+      "prompt-7",
+      "prompt-7",
+    ]);
+  });
+
+  it("leaves the attribute off a prompt that names no prompt id", () => {
+    const [record] = map([build({ type: "prompt.submitted", promptSource: "user" })]).records;
+    expect(record?.attributes).not.toHaveProperty("otelhook.prompt.id");
+  });
+});
+
 describe("canonical log mapping: signal classification", () => {
   const toolEvent = (toolName: string, toolKind: string): CanonicalEvent =>
     build({ type: "tool.start", toolCallId: "call-1", toolName, toolKind });

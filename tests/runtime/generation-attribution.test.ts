@@ -433,6 +433,12 @@ describe("generation attribution per model request", () => {
       hook_event_name: "SessionStart",
       source: "startup",
     });
+    await ingest(harness, {
+      ...base,
+      hook_event_name: "UserPromptSubmit",
+      prompt_id: "prompt-mid",
+      prompt: "start the work",
+    });
     await appendFile(
       transcript,
       [request(60, [], thread), request(10, [], thread)].join("\n") + "\n",
@@ -447,6 +453,24 @@ describe("generation attribution per model request", () => {
     for (const generation of generations) {
       expect(generation.attributionSource).toBe("session-context");
       expect(attemptOf(generation)).toBe("attempt-session");
+    }
+
+    // The prompt record names the same prompt id as the turn's generations, so
+    // a receiver can join it to the work they were attributed to.
+    const { records } = canonicalEventsToLogRecords(harness.sink.events(), {
+      resource: resourceFromAttributes({ "service.name": "test" }),
+    });
+    const prompts = records.filter(
+      (record) => record.attributes["otelhook.event.type"] === "prompt.submitted",
+    );
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.attributes["otelhook.prompt.id"]).toBe("prompt-mid");
+    const generationRecords = records.filter(
+      (record) => record.attributes["otelhook.generation.id"] !== undefined,
+    );
+    expect(generationRecords.length).toBeGreaterThan(0);
+    for (const record of generationRecords) {
+      expect(record.attributes["otelhook.prompt.id"]).toBe("prompt-mid");
     }
   });
 
