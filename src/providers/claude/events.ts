@@ -311,6 +311,7 @@ export const parseClaudeCode = (
       factory.build({
         type: "prompt.submitted",
         promptSource: "user",
+        ...(generationOwner.promptId === undefined ? {} : { promptId: generationOwner.promptId }),
         content: context.privacy.describeContent({ kind: "prompt", role: "user", text: payload.prompt }),
         ...sessionTarget,
       });

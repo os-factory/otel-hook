@@ -398,6 +398,8 @@ subagent, else nothing ([session context, Precedence](session-context.md#precede
 The agent's place is persisted beside its transcript cursor.
 
 Generations carry `otelhook.prompt.id` (`prompt_id`) and, inside a subagent,
-`otelhook.subagent.type` (`agent_type`). `SessionStart.source` (`startup`,
+`otelhook.subagent.type` (`agent_type`); the `prompt.submitted` record of
+`UserPromptSubmit` carries the same `otelhook.prompt.id`, so the prompt joins
+the generations of its turn. `SessionStart.source` (`startup`,
 `resume`, `clear`, `compact`, `fork`) is exported as `otelhook.session.source`
 on the session start; `otelhook.session.kind` stays `unknown` for Claude Code.

@@ -20,6 +20,7 @@ import type { ContentFact } from "../model/content.js";
 import type { CanonicalEvent, CanonicalEventType } from "../model/events.js";
 import type { CanonicalUsage } from "../model/usage.js";
 import {
+  ATTR_OTELHOOK_PROMPT_ID,
   exportIdentityAttributes,
   generationOwnerAttributes,
   targetAttributes,
@@ -417,6 +418,7 @@ const eventAttributes = (event: CanonicalEvent): Attributes => {
     case "prompt.submitted":
       return {
         [ATTR_OTELHOOK_PROMPT_SOURCE]: event.promptSource,
+        ...(event.promptId === undefined ? {} : { [ATTR_OTELHOOK_PROMPT_ID]: event.promptId }),
         ...(event.turnIndex === undefined
           ? {}
           : { [ATTR_OTELHOOK_PROMPT_TURN_INDEX]: event.turnIndex }),

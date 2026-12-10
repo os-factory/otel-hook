@@ -120,6 +120,15 @@ no value.
 the payload names one, and inside a subagent `otelhook.subagent.type` (Claude
 Code `agent_type`).
 
+`prompt.submitted` records carry the same `otelhook.prompt.id` when the payload
+names one. The prompt record is stamped at its own event time, so its work
+attributes describe the place the session held when the prompt was submitted;
+a generation's are resolved when the turn ends and may name work that only
+opened later in the turn. A receiver can join the prompt to the turn's
+generations on the session and `otelhook.prompt.id` to place the prompt with
+the work its generations were attributed to. Records from an earlier version,
+or from a payload without `prompt_id`, carry no prompt id.
+
 ### Worktree target
 
 [ADR 0008](adr/0008-per-event-worktree-target.md). On `tool.start` and `tool.end`

@@ -76,6 +76,25 @@ describe("Claude Code adapter: lifecycle mapping", () => {
     expect(event.content?.characterLength).toBe(fixtures.userPromptSubmit.prompt.length);
   });
 
+  it("UserPromptSubmit keeps the payload's prompt_id as the prompt id, and only a bounded one", async () => {
+    const named = eventOfType((await ingest({ ...fixtures.userPromptSubmit, prompt_id: "prompt-9" }).run()).events, "prompt.submitted");
+    if (named.type !== "prompt.submitted") throw new Error("unreachable");
+    expect(named.promptId).toBe("prompt-9");
+
+    const unnamed: Record<string, unknown> = { ...fixtures.userPromptSubmit };
+    delete unnamed.prompt_id;
+    const bare = eventOfType((await ingest(unnamed).run()).events, "prompt.submitted");
+    if (bare.type !== "prompt.submitted") throw new Error("unreachable");
+    expect(bare.promptId).toBeUndefined();
+
+    const oversized = eventOfType(
+      (await ingest({ ...fixtures.userPromptSubmit, prompt_id: "p".repeat(257) }).run()).events,
+      "prompt.submitted",
+    );
+    if (oversized.type !== "prompt.submitted") throw new Error("unreachable");
+    expect(oversized.promptId).toBeUndefined();
+  });
+
   it("PreToolUse -> tool.start with inferred tool kind", async () => {
     const { run } = ingest(fixtures.preToolUseBash);
     const outcome = await run();
