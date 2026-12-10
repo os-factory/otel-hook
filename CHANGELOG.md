@@ -1,3 +1,10 @@
+# [0.17.0](https://github.com/os-factory/otel-hook/compare/v0.16.0...v0.17.0) (2026-12-10)
+
+
+### Features
+
+* put the prompt id on the prompt.submitted record ([#87](https://github.com/os-factory/otel-hook/issues/87)) ([0c80bae](https://github.com/os-factory/otel-hook/commit/0c80bae21ba3ce17133d5e318fda7651499d226b))
+
 # [0.16.0](https://github.com/os-factory/otel-hook/compare/v0.15.1...v0.16.0) (2026-12-09)
 
 
