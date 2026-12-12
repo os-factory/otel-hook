@@ -1,3 +1,10 @@
+# [0.18.0](https://github.com/os-factory/otel-hook/compare/v0.17.1...v0.18.0) (2026-12-12)
+
+
+### Features
+
+* publish a versioned provider capability manifest ([#49](https://github.com/os-factory/otel-hook/issues/49)) ([24ac2bd](https://github.com/os-factory/otel-hook/commit/24ac2bdbbf5b6629c8a739f28a15eacf73c9f082)), closes [#70](https://github.com/os-factory/otel-hook/issues/70) [#59](https://github.com/os-factory/otel-hook/issues/59) [74-#79](https://github.com/74-/issues/79) [83-#87](https://github.com/83-/issues/87)
+
 ## [0.17.1](https://github.com/os-factory/otel-hook/compare/v0.17.0...v0.17.1) (2026-12-12)
 
 
