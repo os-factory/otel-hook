@@ -1,84 +1,60 @@
 import type { Attributes } from "@opentelemetry/api";
 import type { Resource } from "@opentelemetry/resources";
-import { ATTR_SESSION_ID } from "@opentelemetry/semantic-conventions/incubating";
 
 import { isTargetedEvent, type AttributionSource, type CanonicalEvent } from "../model/events.js";
 import type { CanonicalUsage } from "../model/usage.js";
+import {
+  ATTR_FACTORY_ATTEMPT_ID,
+  ATTR_GEN_AI_CONVERSATION_ID,
+  ATTR_OTELHOOK_ATTRIBUTION_SOURCE,
+  ATTR_OTELHOOK_INVOCATION_ID,
+  ATTR_OTELHOOK_PROMPT_ID,
+  ATTR_OTELHOOK_PROVIDER_ID,
+  ATTR_OTELHOOK_PROVIDER_VERSION,
+  ATTR_OTELHOOK_SESSION_ID,
+  ATTR_OTELHOOK_SUBAGENT_ID,
+  ATTR_OTELHOOK_SUBAGENT_TYPE,
+  ATTR_OTELHOOK_TARGET_REPOSITORY_ID,
+  ATTR_OTELHOOK_TARGET_SOURCE,
+  ATTR_OTELHOOK_TARGET_WORKSPACE_ID,
+  ATTR_OTELHOOK_TARGET_WORKTREE_KIND,
+  ATTR_OTELHOOK_USAGE_TEMPORALITY,
+  ATTR_OTELHOOK_WORKSPACE_ID,
+  ATTR_PARENT_SPAN_ID,
+  ATTR_SESSION_ID,
+  ATTR_SPAN_ID,
+  ATTR_TRACE_ID,
+  ATTR_VCS_REF_HEAD_NAME,
+  EXTERNAL_SESSION_KEY_ATTRIBUTES,
+} from "./attribute-names.js";
 
-/**
- * W3C hex identity attributes on every log and span.
- *
- * Mission Control (and any consumer that decodes OTLP protobuf with a JSON
- * `toObject` that stringifies bytes as UTF-8) cannot recover a usable id from
- * the protobuf `trace_id` / `span_id` fields. These attributes are already hex
- * in the OpenTelemetry JS API; they are copied onto the attribute map so a
- * consumer never has to stringify binary ids.
- */
-export const ATTR_TRACE_ID = "trace_id";
-export const ATTR_SPAN_ID = "span_id";
-export const ATTR_PARENT_SPAN_ID = "parent_span_id";
-
-/** Provider session id, kept when `session.id` is an externally supplied key. */
-export const ATTR_OTELHOOK_SESSION_ID = "otelhook.session.id";
-/** Same provider session id under the gen_ai conversation attribute. */
-export const ATTR_GEN_AI_CONVERSATION_ID = "gen_ai.conversation.id";
+// Re-exported so existing importers keep one binding with the semconv entry.
+export {
+  ATTR_GEN_AI_CONVERSATION_ID,
+  ATTR_OTELHOOK_ATTRIBUTION_SOURCE,
+  ATTR_OTELHOOK_PROMPT_ID,
+  ATTR_OTELHOOK_SESSION_ID,
+  ATTR_OTELHOOK_SUBAGENT_ID,
+  ATTR_OTELHOOK_SUBAGENT_TYPE,
+  ATTR_OTELHOOK_TARGET_REPOSITORY_ID,
+  ATTR_OTELHOOK_TARGET_SOURCE,
+  ATTR_OTELHOOK_TARGET_WORKSPACE_ID,
+  ATTR_OTELHOOK_TARGET_WORKTREE_KIND,
+  ATTR_OTELHOOK_USAGE_TEMPORALITY,
+  ATTR_PARENT_SPAN_ID,
+  ATTR_SPAN_ID,
+  ATTR_TRACE_ID,
+  ATTR_VCS_REF_HEAD_NAME,
+  EXTERNAL_SESSION_KEY_ATTRIBUTES,
+} from "./attribute-names.js";
 
 export const TRACE_ID_HEX_PATTERN = /^[0-9a-f]{32}$/;
 export const SPAN_ID_HEX_PATTERN = /^[0-9a-f]{16}$/;
-
-const ATTR_OTELHOOK_INVOCATION_ID = "otelhook.invocation.id";
-const ATTR_OTELHOOK_PROVIDER_ID = "otelhook.provider.id";
-const ATTR_OTELHOOK_PROVIDER_VERSION = "otelhook.provider.version";
-const ATTR_OTELHOOK_WORKSPACE_ID = "otelhook.workspace.id";
-
-/**
- * Resource attributes a launcher may set to supply the session key, in
- * preference order: the OpenTelemetry semantic-convention `session.id`, then the
- * legacy `har.session_key` that earlier launchers still send.
- */
-export const EXTERNAL_SESSION_KEY_ATTRIBUTES: readonly string[] = Object.freeze([
-  ATTR_SESSION_ID,
-  "har.session_key",
-]);
-
-/**
- * The provider's own subagent id (Claude Code `agent_id`), on every record of an
- * event emitted inside a subagent. Same class as `session.id`: a provider-minted
- * opaque identifier, exported verbatim so a consumer can join it to the
- * provider's own per-subagent records.
- */
-export const ATTR_OTELHOOK_SUBAGENT_ID = "otelhook.subagent.id";
-
-/**
- * Worktree an event targeted (ADR 0008): the one a tool call touched, or the one
- * a session runs in on its start and prompts. Branch under the OTel VCS
- * attribute; the worktree root, and its repository's main worktree root, only
- * as salted `git-root` handles.
- */
-export const ATTR_VCS_REF_HEAD_NAME = "vcs.ref.head.name";
-export const ATTR_OTELHOOK_TARGET_WORKSPACE_ID = "otelhook.target.workspace.id";
-export const ATTR_OTELHOOK_TARGET_SOURCE = "otelhook.target.source";
-export const ATTR_OTELHOOK_TARGET_REPOSITORY_ID = "otelhook.target.repository.id";
-export const ATTR_OTELHOOK_TARGET_WORKTREE_KIND = "otelhook.target.worktree.kind";
-
-/**
- * Which source supplied a record's work attributes: `tool-target`,
- * `session-home`, `session-context`, `resource` or `none` (and, reserved for
- * per-request resolution, `request-tools`, `agent-place`, `parent`).
- */
-export const ATTR_OTELHOOK_ATTRIBUTION_SOURCE = "otelhook.attribution.source";
-
-const ATTR_FACTORY_ATTEMPT_ID = "factory.attempt.id";
 
 const declaresWork = (attributes: Readonly<Record<string, unknown>> | undefined): boolean =>
   attributes?.[ATTR_FACTORY_ATTEMPT_ID] !== undefined;
 
 const isFactoryKey = (key: string): boolean => key === "factory" || key.startsWith("factory.");
-
-/** The provider's prompt id (Claude Code `prompt_id`) a generation belongs to. */
-export const ATTR_OTELHOOK_PROMPT_ID = "otelhook.prompt.id";
-/** The subagent type (Claude Code `agent_type`) a subagent's generation belongs to. */
-export const ATTR_OTELHOOK_SUBAGENT_TYPE = "otelhook.subagent.type";
 
 /** Prompt id and subagent type of a generation edge; empty for anything else. */
 export const generationOwnerAttributes = (event: CanonicalEvent): Attributes =>
@@ -88,9 +64,6 @@ export const generationOwnerAttributes = (event: CanonicalEvent): Attributes =>
         ...(event.subagentType === undefined ? {} : { [ATTR_OTELHOOK_SUBAGENT_TYPE]: event.subagentType }),
       }
     : {};
-
-/** Whether `gen_ai.usage.*` on this record is a delta or a running total. */
-export const ATTR_OTELHOOK_USAGE_TEMPORALITY = "otelhook.usage.temporality";
 
 /** Target attributes for a targeted event; empty when the core resolved none. */
 export const targetAttributes = (event: CanonicalEvent): Attributes => {

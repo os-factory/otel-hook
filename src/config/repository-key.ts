@@ -12,7 +12,7 @@
  */
 
 /** OpenTelemetry VCS attribute a record's repository is read from. */
-export const ATTR_VCS_REPOSITORY_URL_FULL = "vcs.repository.url.full";
+export { ATTR_VCS_REPOSITORY_URL_FULL } from "../telemetry/attribute-names.js";
 
 /** Longest repository reference accepted, in a scope or on a record. */
 export const MAX_REPOSITORY_REFERENCE_LENGTH = 2048;
