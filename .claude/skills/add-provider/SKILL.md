@@ -40,7 +40,7 @@ URLs + tags and to mark anything unproven **UNCONFIRMED**. Ask it explicitly:
 | --- | --- |
 | Command hooks with JSON stdin | Adapter parses the host's payload directly. Registration planner writes the host's hook file. |
 | Command hooks whose payload lacks the event name | The registered command must name it (e.g. `--event <name>`); never guess it from field shapes. |
-| In-process plugins only (no command hooks) | Ship a tiny bridge plugin that forwards a **versioned envelope** to `otel-hook run --provider <id>` on stdin, fire-and-forget. The adapter's contract is that envelope; document which host types each field is copied from. |
+| In-process plugins only (no command hooks) | Ship a tiny bridge plugin under `integrations/<id>/` that forwards a **versioned envelope** to `otel-hook run --provider <id>` on stdin, fire-and-forget. The adapter's contract is that envelope (a literal `bridge` id makes detection unambiguous); document which host types each field is copied from, and test the bridge against fakes of the host API with its output replayed through the adapter. Reference: `integrations/opencode/`. |
 | Native OpenTelemetry only | Usually *don't* add an adapter; document the host's OTel settings in the README instead. |
 
 A host that also has native OTel (opencode, Copilot) still benefits from hooks
@@ -70,8 +70,10 @@ Then, following the checklist it prints:
    with `promotionGates` for every UNCONFIRMED item), kit in
    `tests/providers/conformance/kits.ts`, registration support in
    `src/install/support.ts`, stable exports in `src/providers/adapters.ts`, and
-   the expected lists in `tests/public-api.test.ts` and
-   `tests/providers/defaults.test.ts`.
+   the hand-written expected lists (explicit on purpose, so a new id is a
+   reviewed change) in `tests/public-api.test.ts`,
+   `tests/providers/defaults.test.ts`, `tests/e2e/cli.test.ts`, and
+   `tests/integration/hook-runtime.test.ts`.
 6. Provider-specific behaviour (usage mapping, registration document merge,
    bridge envelope) gets its own tests in `tests/providers/<id>/`.
 

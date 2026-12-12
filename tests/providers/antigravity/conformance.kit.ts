@@ -14,8 +14,8 @@ export const antigravityConformanceKit = defineConformanceKit({
       "attributed to PreToolUse (src/providers/antigravity/registration.ts)",
     PreInvocation:
       "stdin does not distinguish PreInvocation from PostInvocation (an open promotion gate in " +
-      "src/providers/antigravity/maturity.ts), so fixtures/contracts/antigravity/pre-invocation.json " +
-      "is detected under the shared invocation shape",
+      "src/providers/antigravity/maturity.ts), so invocation payloads carry no source event name",
+    PostInvocation: "as PreInvocation: the two invocation edges share one stdin shape",
   },
   privacyProbe: {
     // PostToolUse is the end edge stdin can name: `error` is absent from
