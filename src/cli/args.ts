@@ -94,6 +94,8 @@ export type CliIdentityFlags = {
 export type CliRunCommand = {
   readonly name: "run";
   readonly providerId?: string;
+  /** `--event`: the provider's event name, for protocols whose payload omits it. */
+  readonly eventHint?: string;
   readonly transport: "hook-stdin" | "cli-argument" | "library-call";
   readonly identity: CliIdentityFlags;
   readonly policy: CliPolicyFlags;
@@ -515,6 +517,7 @@ const rejectFlagsFor = (
  */
 const RUN_FLAGS: ReadonlySet<string> = new Set([
   "--provider",
+  "--event",
   "--transport",
   "--session-id",
   "--invocation-id",
@@ -763,6 +766,10 @@ export const parseCliArgs = (argv: readonly string[]): CliParseResult => {
     );
   }
   const providerId = single(tokens, "--provider", errors);
+  const eventHint = single(tokens, "--event", errors);
+  if (eventHint !== undefined && providerId === undefined) {
+    errors.push("flag --event requires --provider: an event name means nothing without its provider");
+  }
   const callbackId = single(tokens, "--callback-id", errors);
   const callbackScope = single(tokens, "--callback-scope", errors);
   if (callbackScope !== undefined && callbackId === undefined) {
@@ -786,6 +793,7 @@ export const parseCliArgs = (argv: readonly string[]): CliParseResult => {
     command: {
       name: "run",
       ...(providerId === undefined ? {} : { providerId }),
+      ...(eventHint === undefined ? {} : { eventHint }),
       transport: transportRaw as CliRunCommand["transport"],
       identity,
       policy,
@@ -818,6 +826,8 @@ Provider selection:
   --provider <id>            explicit provider; always preferred
                              (without it, detection must be unambiguous and
                              never falls back to a default provider)
+  --event <name>             the provider's event name, for protocols whose
+                             payload omits it (github-copilot); needs --provider
   --no-experimental          exclude experimental adapters from detection
 
 Invocation identity (immutable, per invocation, never from the environment):

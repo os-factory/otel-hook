@@ -1,0 +1,13 @@
+{
+  "sessionId": "ses-contract-copilot-0001",
+  "timestamp": 1765000003000,
+  "cwd": "/workspace/contract-repo",
+  "toolName": "bash",
+  "toolArgs": {
+    "command": "echo synthetic"
+  },
+  "toolResult": {
+    "resultType": "success",
+    "textResultForLlm": "synthetic"
+  }
+}

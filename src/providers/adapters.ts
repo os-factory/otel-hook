@@ -93,3 +93,20 @@ export {
   type OpencodeHookEventName,
 } from "./opencode/payload.js";
 export { OPENCODE_PROMOTION_GATES, OPENCODE_PROVIDER_MATURITY } from "./opencode/maturity.js";
+
+export {
+  createGithubCopilotAdapter,
+  GITHUB_COPILOT_ADAPTER_VERSION,
+  GITHUB_COPILOT_CAPABILITIES,
+  GITHUB_COPILOT_PROVIDER_ID,
+  type GithubCopilotAdapterOptions,
+} from "./github-copilot/adapter.js";
+export {
+  GITHUB_COPILOT_HOOK_EVENT_NAMES,
+  GITHUB_COPILOT_REGISTERED_EVENT_NAMES,
+  type GithubCopilotHookEventName,
+} from "./github-copilot/payload.js";
+export {
+  GITHUB_COPILOT_PROMOTION_GATES,
+  GITHUB_COPILOT_PROVIDER_MATURITY,
+} from "./github-copilot/maturity.js";

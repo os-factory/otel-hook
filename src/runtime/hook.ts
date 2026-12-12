@@ -103,6 +103,8 @@ export type HookIngestInput = {
   readonly transport: SourceTransport;
   readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly providerHint?: string;
+  /** The provider's own event name, when the caller knows it; see `ProviderDetectionInput.eventHint`. */
+  readonly eventHint?: string;
   /** Caller-supplied identity claims, arbitrated with the adapter's claims. */
   readonly identityClaims?: readonly IdentityClaim[];
   /** Opaque consumer metadata; sanitized, then carried through unchanged. */
@@ -740,11 +742,13 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
     readonly transport: SourceTransport;
     readonly environment: Readonly<Record<string, string | undefined>>;
     readonly providerHint?: string;
+    readonly eventHint?: string;
   } => ({
     payload: input.payload,
     transport: input.transport,
     environment: input.environment ?? {},
     ...(input.providerHint === undefined ? {} : { providerHint: input.providerHint }),
+    ...(input.eventHint === undefined ? {} : { eventHint: input.eventHint }),
   });
 
   const resolveDelivery = (input: HookIngestInput): DeliveryResolution => {
@@ -821,6 +825,7 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
       transport: input.transport,
       environment,
       ...(input.providerHint === undefined ? {} : { providerHint: input.providerHint }),
+      ...(input.eventHint === undefined ? {} : { eventHint: input.eventHint }),
     };
 
     try {

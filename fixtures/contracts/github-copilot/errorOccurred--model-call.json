@@ -1,0 +1,11 @@
+{
+  "sessionId": "ses-contract-copilot-0001",
+  "timestamp": 1765000010000,
+  "cwd": "/workspace/contract-repo",
+  "error": {
+    "message": "synthetic error",
+    "name": "SyntheticError"
+  },
+  "errorContext": "model_call",
+  "recoverable": true
+}

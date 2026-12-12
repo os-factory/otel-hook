@@ -19,6 +19,19 @@ const expectErrors = (argv: readonly string[]): readonly string[] => {
 };
 
 describe("CLI argument parsing", () => {
+  it("passes --event through to run as the provider's event name", () => {
+    expect(expectRun(["run", "--provider", "github-copilot", "--event", "preToolUse"])).toMatchObject({
+      providerId: "github-copilot",
+      eventHint: "preToolUse",
+    });
+    expect(expectRun(["run", "--provider", "claude-code"])).not.toHaveProperty("eventHint");
+  });
+
+  it("refuses --event without --provider, and more than one --event", () => {
+    expect(expectErrors(["run", "--event", "preToolUse"]).join(" ")).toContain("--event requires --provider");
+    expect(expectErrors(["run", "--provider", "github-copilot", "--event", "a", "--event", "b"]).length).toBeGreaterThan(0);
+  });
+
   it("defaults to help with no arguments", () => {
     expect(parseCliArgs([])).toEqual({ status: "help" });
   });
