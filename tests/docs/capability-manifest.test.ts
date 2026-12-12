@@ -1,4 +1,4 @@
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
 
@@ -25,6 +25,21 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
 
 const readRepo = (relativePath: string): Promise<string> =>
   readFile(path.join(REPO_ROOT, relativePath), "utf8");
+
+/**
+ * `UPDATE_CAPABILITY_DOCS=1 npx vitest run tests/docs/capability-manifest.test.ts`
+ * rewrites the committed manifest and the README matrix from the adapter
+ * declarations, instead of failing on the difference. Review the diff.
+ */
+const UPDATE_DOCS = process.env.UPDATE_CAPABILITY_DOCS === "1";
+
+const replaceMarkedRegion = (source: string, start: string, end: string, body: string): string => {
+  const startAt = source.indexOf(start);
+  const endAt = source.indexOf(end);
+  expect(startAt, start).toBeGreaterThanOrEqual(0);
+  expect(endAt, end).toBeGreaterThan(startAt);
+  return `${source.slice(0, startAt + start.length)}\n${body}\n${source.slice(endAt)}`;
+};
 
 const markedRegion = (source: string, start: string, end: string): string => {
   const startAt = source.indexOf(start);
@@ -198,6 +213,22 @@ describe("provider capability manifest", () => {
   });
 
   it("keeps the committed manifest, README matrix, and log-signal table in step", async () => {
+    if (UPDATE_DOCS) {
+      await writeFile(
+        path.join(REPO_ROOT, "docs/provider-capability-manifest.json"),
+        serializeCapabilityManifest(manifest),
+      );
+      const current = await readRepo("README.md");
+      await writeFile(
+        path.join(REPO_ROOT, "README.md"),
+        replaceMarkedRegion(
+          current,
+          "<!-- capability-matrix:start -->",
+          "<!-- capability-matrix:end -->",
+          renderCapabilityMatrixMarkdown(manifest),
+        ),
+      );
+    }
     expect(await readRepo("docs/provider-capability-manifest.json")).toBe(
       serializeCapabilityManifest(manifest),
     );

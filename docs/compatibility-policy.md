@@ -187,7 +187,10 @@ updating both.
 - 2026-11-02 — **Provider capability manifest version 1.** `otel-hook providers`
   text and `--json` render one manifest derived from adapter declarations.
   The README provider matrix and `docs/provider-capability-manifest.json` are
-  the same document, and CI fails when they drift. `--json` now prints that
+  the same document, and CI fails when they drift; after changing an adapter's
+  declarations, regenerate both with
+  `UPDATE_CAPABILITY_DOCS=1 npx vitest run tests/docs/capability-manifest.test.ts`.
+  `--json` now prints that
   manifest object (`{ manifestVersion, exportSignals, signalsOnByDefault,
   destinations, providers }`) instead of a bare array of providers; read
   `.providers` for the old list. The manifest states the OTLP protocol of
