@@ -441,8 +441,10 @@ Next steps (the conformance suite fails until each is done):
   4. Decide registration support in src/install/support.ts (supported with a
      planner, or unsupported with the reason) — and scopes.ts if supported.
 
-  5. Export the stable surface from src/providers/adapters.ts and update
-     tests/public-api.test.ts and tests/providers/defaults.test.ts.
+  5. Export the stable surface from src/providers/adapters.ts and update the
+     hand-written provider lists (deliberately explicit, so a new id is a
+     reviewed change): tests/public-api.test.ts, tests/providers/defaults.test.ts,
+     tests/e2e/cli.test.ts, tests/integration/hook-runtime.test.ts.
 
   6. Verify:  npm run provider:verify -- ${id}
      Then:    npm run check   (or har env verify <slot> --full)
