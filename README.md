@@ -42,7 +42,7 @@ in the data.
 <!-- capability-matrix:start -->
 | Provider id   | Agent              | Maturity     | stdout protocol | Usage temporality | Token usage                          | Registration                 |
 | ------------- | ------------------ | ------------ | --------------- | ----------------- | ------------------------------------ | ---------------------------- |
-| `antigravity` | Google Antigravity | experimental | silent          | delta             | none                                 | `setup --settings-file`      |
+| `antigravity` | Google Antigravity | experimental | provider JSON   | delta             | none                                 | `setup` (global and project) |
 | `claude-code` | Claude Code        | stable       | silent          | delta             | opt-in (`--claude-transcript-usage`) | `setup` (global and project) |
 | `codex`       | OpenAI Codex CLI   | stable       | silent          | cumulative[^1]    | opt-in (`--codex-rollout-usage`)     | `setup` (global and project) |
 | `cursor`      | Cursor             | stable       | provider JSON   | delta             | hook payload                         | `setup` (global and project) |

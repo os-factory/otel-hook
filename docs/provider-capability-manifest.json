@@ -22,16 +22,11 @@
       "version": "0.1.0",
       "maturity": "experimental",
       "promotionGates": [
-        "confirm whether PreInvocation/PostInvocation ever expose modelId or usage",
-        "confirm whether any hook documents a genuine session/conversation start or end",
-        "confirm whether Stop or another hook can honestly close out a generation.end",
-        "confirm whether Antigravity reports a native tool-call identifier",
-        "confirm whether invoke_subagent should have a dedicated subagent lifecycle",
-        "confirm PostToolUse.isError against real payloads",
-        "replay a captured, redacted transcript with zero validation/privacy diagnostics"
+        "replay a captured, redacted Antigravity transcript; the published hooks reference is not a capture, and this repository has none",
+        "confirm a stdin discriminator separating PreToolUse from a PostToolUse that omits error, and PreInvocation from PostInvocation"
       ],
       "lifecycleEvents": [
-        "tool.start",
+        "session.start",
         "tool.end"
       ],
       "usageTemporality": "delta",
@@ -43,14 +38,15 @@
       "reportsCost": false,
       "emitsSubagentEvents": false,
       "emitsCompactionEvents": false,
-      "requiresHookResponse": false,
-      "stdoutProtocol": "silent",
+      "requiresHookResponse": true,
+      "stdoutProtocol": "provider-json",
       "deliveryIdentifier": "partial",
       "registrationSupported": true,
-      "registrationNote": "the five documented camelCase command hooks and the hook-file shape are recorded by the antigravity adapter",
+      "registrationNote": "the named-hook hooks.json shape, the .agents/hooks.json and ~/.gemini/config/hooks.json locations, and the camelCase stdin contract are documented at antigravity.google/docs/hooks (read 2026-11-02). Stdin does not name the event, so the default registration is SessionStart and PostToolUse",
       "registrationHelper": "mergeAntigravityHookRegistration",
-      "registrationLocation": "settings-file",
+      "registrationLocation": "global-and-project",
       "logSignals": [
+        "session",
         "tool",
         "shell",
         "file-operation",

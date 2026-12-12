@@ -140,11 +140,11 @@ describe("provider capability manifest", () => {
       manifest.providers
         .filter((provider) => provider.stdoutProtocol === "provider-json")
         .map((provider) => provider.id),
-    ).toEqual(["cursor"]);
+    ).toEqual(["antigravity", "cursor"]);
 
     const antigravity = manifest.providers.find((provider) => provider.id === "antigravity");
     expect(antigravity?.maturity).toBe("experimental");
-    expect(antigravity?.registrationLocation).toBe("settings-file");
+    expect(antigravity?.registrationLocation).toBe("global-and-project");
     expect(antigravity?.agent).toBe("Google Antigravity");
 
     const codex = manifest.providers.find((provider) => provider.id === "codex");
