@@ -1,0 +1,11 @@
+{
+  "fixture": "tool-ended-completed.json",
+  "sourceContract": "otel-hook/opencode bridge envelope v1 (integrations/opencode/otel-hook-bridge.js); fields copied from V2 ctx.tool.hook(\"execute.after\") event with status completed and Tool.Result output (packages/plugin/src/promise/tool.ts@v2.5.1)",
+  "provider": "opencode",
+  "providerVersionObserved": "2.5.1",
+  "capturedDate": "2026-12-12",
+  "author": "otel-hook opencode provider owner (agent)",
+  "sanitization": "Shape only. Every value is invented: ids are fabricated, prompt/tool text is placeholder, paths live under a fictional /workspace tree.",
+  "licenseBasis": "Original synthetic authorship: field names reproduce OpenCode's MIT-licensed plugin and event types, all values are this repository's own.",
+  "sha256": "1ffbfd8256e7ef35a6696529746f460569b50ea0fe83bbf24c3fc36e2e0dc848"
+}

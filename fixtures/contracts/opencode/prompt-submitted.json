@@ -1,0 +1,14 @@
+{
+  "bridge": "otel-hook/opencode",
+  "bridgeVersion": 1,
+  "event": "prompt.submitted",
+  "sessionID": "ses_contract_opencode_0001",
+  "occurredAt": 1765000000000,
+  "directory": "/workspace/contract-repo",
+  "opencode": {
+    "line": "v1",
+    "version": "1.19.6"
+  },
+  "messageID": "msg_contract_user_0001",
+  "text": "Synthetic placeholder prompt."
+}
