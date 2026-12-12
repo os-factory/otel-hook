@@ -11,6 +11,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "fixtures:validate": "node scripts/fixtures/validate-fixtures.mjs",
+    "provider:scaffold": "node scripts/providers/scaffold-provider.mjs",
+    "provider:verify": "node scripts/providers/verify-provider.mjs",
     "check": "npm run typecheck && npm run lint && npm run build && npm test && npm run fixtures:validate",
     "lab": "node har-plugins/agent-lab/scripts/run-lab.mjs",
     "lab:claude": "node har-plugins/agent-lab/scripts/run-lab.mjs --provider claude-code",
