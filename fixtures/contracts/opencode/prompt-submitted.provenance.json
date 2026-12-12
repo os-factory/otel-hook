@@ -1,0 +1,11 @@
+{
+  "fixture": "prompt-submitted.json",
+  "sourceContract": "otel-hook/opencode bridge envelope v1 (integrations/opencode/otel-hook-bridge.js); fields copied from V1 chat.message hook input.messageID and output.parts text parts (packages/plugin/src/index.ts@v1.19.6)",
+  "provider": "opencode",
+  "providerVersionObserved": "1.19.6",
+  "capturedDate": "2026-12-12",
+  "author": "otel-hook opencode provider owner (agent)",
+  "sanitization": "Shape only. Every value is invented: ids are fabricated, prompt/tool text is placeholder, paths live under a fictional /workspace tree.",
+  "licenseBasis": "Original synthetic authorship: field names reproduce OpenCode's MIT-licensed plugin and event types, all values are this repository's own.",
+  "sha256": "05b11232265e01d1a235173224e33de3fa6c8c3b32514abd56594e353f1db4c6"
+}

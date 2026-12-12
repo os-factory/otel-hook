@@ -1,0 +1,16 @@
+{
+  "bridge": "otel-hook/opencode",
+  "bridgeVersion": 1,
+  "event": "tool.ended",
+  "sessionID": "ses_contract_opencode_0001",
+  "occurredAt": 1765000000000,
+  "directory": "/workspace/contract-repo",
+  "opencode": {
+    "line": "v2",
+    "version": "2.5.1"
+  },
+  "callID": "call_contract_0001",
+  "tool": "bash",
+  "status": "completed",
+  "output": "synthetic output"
+}

@@ -1,0 +1,14 @@
+{
+  "bridge": "otel-hook/opencode",
+  "bridgeVersion": 1,
+  "event": "session.created",
+  "sessionID": "ses_contract_opencode_0002",
+  "occurredAt": 1765000000000,
+  "directory": "/workspace/contract-repo",
+  "opencode": {
+    "line": "v1",
+    "version": "1.19.6"
+  },
+  "parentID": "ses_contract_opencode_0001",
+  "agent": "general"
+}

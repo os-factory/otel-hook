@@ -59,7 +59,7 @@ const runSmokeTest = async ({ skipBuild = false } = {}) => {
   steps.push(`pack: ${packInfo.filename} (${String(packInfo.entryCount)} entries)`);
 
   const packedPaths = packInfo.files.map((file) => file.path);
-  const allowedPrefixes = ["dist/", "README.md", "LICENSE", "package.json"];
+  const allowedPrefixes = ["dist/", "integrations/", "README.md", "LICENSE", "package.json"];
   const unexpected = packedPaths.filter(
     (packedPath) => !allowedPrefixes.some((prefix) => packedPath === prefix || packedPath.startsWith(prefix)),
   );
