@@ -60,6 +60,7 @@ describe("public surface", () => {
       "createCodexAdapter",
       "createGeminiCliAdapter",
       "createAntigravityAdapter",
+      "createOpencodeAdapter",
       "createDefaultProviderRegistry",
       "describeProviderCatalog",
       "PROVIDER_DESCRIPTORS",
@@ -182,7 +183,7 @@ describe("public surface", () => {
     }
   });
 
-  it("registers all five providers, keeping the experimental one visibly labelled", () => {
+  it("registers every provider, keeping the experimental ones visibly labelled", () => {
     const catalog = providers.describeProviderCatalog();
     expect(catalog.map((entry) => entry.id)).toEqual([
       "antigravity",
@@ -190,10 +191,11 @@ describe("public surface", () => {
       "codex",
       "cursor",
       "gemini-cli",
+      "opencode",
     ]);
     expect(
       catalog.filter((entry) => entry.maturity === "experimental").map((entry) => entry.id),
-    ).toEqual(["antigravity"]);
+    ).toEqual(["antigravity", "opencode"]);
   });
 
   it("keeps unstable internals out of the curated subpaths", () => {

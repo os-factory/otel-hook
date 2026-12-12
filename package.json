@@ -28,6 +28,7 @@
   },
   "files": [
     "dist",
+    "integrations",
     "README.md",
     "LICENSE"
   ],

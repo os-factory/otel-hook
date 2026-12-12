@@ -3,6 +3,7 @@ import { CLAUDE_CODE_PROVIDER_ID } from "../providers/claude/detect.js";
 import { CODEX_PROVIDER_ID } from "../providers/codex/version.js";
 import { CURSOR_PROVIDER_ID } from "../providers/cursor/payload.js";
 import { GEMINI_PROVIDER_ID } from "../providers/gemini/adapter.js";
+import { OPENCODE_PROVIDER_ID } from "../providers/opencode/adapter.js";
 
 /**
  * Per-provider registration availability, and the evidence behind it.
@@ -63,6 +64,17 @@ export const PROVIDER_REGISTRATION_SUPPORT: readonly ProviderRegistrationSupport
     supported: true,
     reason: "the Gemini CLI settings.json hooks schema and event vocabulary are recorded by the gemini adapter",
     helper: "mergeGeminiHookRegistration",
+  }),
+  Object.freeze({
+    providerId: OPENCODE_PROVIDER_ID,
+    supported: false,
+    reason:
+      "OpenCode has no hook document to merge into: neither V1 (1.19.6) nor V2 (2.5.1) runs command hooks, so " +
+      "telemetry flows through the bridge plugin, which is installed by copying " +
+      "integrations/opencode/otel-hook-bridge.js into an OpenCode plugins directory (docs/providers/opencode.md)",
+    evidenceBlocker:
+      "a planner that writes a JS plugin file rather than merging a JSON hook document, which the install " +
+      "module does not model yet",
   }),
 ]);
 

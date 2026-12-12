@@ -31,7 +31,7 @@ export default tseslint.config(
     // "include" list that backs typed linting. Type-aware rules need a
     // program that contains the file, so these run under the non-type-checked
     // rule set instead of erroring as "not found by the project service".
-    files: ["scripts/**/*.mjs"],
+    files: ["scripts/**/*.mjs", "integrations/**/*.js"],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {
       ...tseslint.configs.disableTypeChecked.languageOptions,
@@ -42,6 +42,7 @@ export default tseslint.config(
         setTimeout: "readonly",
         clearTimeout: "readonly",
         URL: "readonly",
+        AbortController: "readonly",
       },
     },
   },

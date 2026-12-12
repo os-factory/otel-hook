@@ -65,20 +65,24 @@ describe("otel-hook CLI: non-hook commands", () => {
       "codex",
       "cursor",
       "gemini-cli",
+      "opencode",
     ]);
     // Antigravity's mapping is a reconstruction; that must stay visible to a
     // consumer reading the catalog, not just to someone reading the source.
     expect(listing.find((entry) => entry.id === "antigravity")?.maturity).toBe("experimental");
     expect(
-      listing.filter((entry) => entry.id !== "antigravity").every((entry) => entry.maturity === "stable"),
+      listing
+        .filter((entry) => entry.id !== "antigravity" && entry.id !== "opencode")
+        .every((entry) => entry.maturity === "stable"),
     ).toBe(true);
     // Cursor is the one provider whose protocol reads a response from stdout.
     expect(listing.filter((entry) => entry.requiresHookResponse).map((entry) => entry.id)).toEqual([
       "cursor",
     ]);
-    // Every registered provider now has a planner, Cursor included: its
-    // hooks.json shape was documented all along, and its payload contract is now
-    // derived from the reference plus real captures.
+    // Every command-hook provider has a planner, Cursor included: its hooks.json
+    // shape was documented all along, and its payload contract is now derived
+    // from the reference plus real captures. OpenCode has no hook document — its
+    // bridge plugin is copied, not merged — so it has none.
     expect(
       listing.filter((entry) => entry.registrationSupported).map((entry) => entry.id),
     ).toEqual(["antigravity", "claude-code", "codex", "cursor", "gemini-cli"]);
@@ -102,6 +106,7 @@ describe("otel-hook CLI: non-hook commands", () => {
       "codex=partial",
       "cursor=partial",
       "gemini-cli=none",
+      "opencode=partial",
     ]);
   });
 

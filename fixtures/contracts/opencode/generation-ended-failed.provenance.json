@@ -1,0 +1,11 @@
+{
+  "fixture": "generation-ended-failed.json",
+  "sourceContract": "otel-hook/opencode bridge envelope v1 (integrations/opencode/otel-hook-bridge.js); fields copied from V2 session.step.failed {assistantMessageID, error: Session.StructuredError(type), cost?, tokens?} with no usage reported (packages/schema/src/session-event.ts@v2.5.1)",
+  "provider": "opencode",
+  "providerVersionObserved": "2.5.1",
+  "capturedDate": "2026-12-12",
+  "author": "otel-hook opencode provider owner (agent)",
+  "sanitization": "Shape only. Every value is invented: ids are fabricated, prompt/tool text is placeholder, paths live under a fictional /workspace tree.",
+  "licenseBasis": "Original synthetic authorship: field names reproduce OpenCode's MIT-licensed plugin and event types, all values are this repository's own.",
+  "sha256": "09521a76b98922b8ea49c22fcf1a4b3a7fd38ac6f5d277f9e37f3f7513571f05"
+}

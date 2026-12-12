@@ -78,3 +78,18 @@ export {
   ANTIGRAVITY_PROVIDER_MATURITY,
   type AntigravityProviderMaturity,
 } from "./antigravity/maturity.js";
+
+export {
+  createOpencodeAdapter,
+  OPENCODE_ADAPTER_VERSION,
+  OPENCODE_CAPABILITIES,
+  OPENCODE_PROVIDER_ID,
+  type OpencodeAdapterOptions,
+} from "./opencode/adapter.js";
+export {
+  OPENCODE_BRIDGE_ID,
+  OPENCODE_BRIDGE_VERSION,
+  OPENCODE_HOOK_EVENT_NAMES,
+  type OpencodeHookEventName,
+} from "./opencode/payload.js";
+export { OPENCODE_PROMOTION_GATES, OPENCODE_PROVIDER_MATURITY } from "./opencode/maturity.js";

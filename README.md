@@ -38,6 +38,7 @@ indistinguishable in the data.
 | `cursor`      | Cursor             | stable       | provider JSON   | delta             | `setup` (global and project) |
 | `gemini-cli`  | Gemini CLI         | stable       | silent          | cumulative        | `setup` (global and project) |
 | `antigravity` | Google Antigravity | experimental | silent          | delta             | `setup --settings-file`      |
+| `opencode`    | OpenCode (V1 + V2) | experimental | silent          | delta             | bridge plugin[^2]            |
 
 [^1]: Codex's counters are cumulative over the **whole session**, not per turn:
     every usage-bearing hook stamps the rollout's running `total_token_usage`.
@@ -47,9 +48,18 @@ indistinguishable in the data.
     `usage temporality  cumulative (series: session-lifetime)`; see
     [docs/usage-semantics.md](docs/usage-semantics.md#which-series-a-cumulative-report-continues).
 
-`antigravity` is registered but marked `experimental`: parts of its field and
-lifecycle mapping are reconstructions pending confirmation against real captures.
-Selecting it logs a warning to stderr, `providers` reports its open promotion
+[^2]: OpenCode has no command hooks, only in-process plugins. Copy the bridge
+    shipped in this package into an OpenCode plugins directory and it pipes each
+    session, prompt, tool call, model request (with tokens and cost), and
+    compaction to `otel-hook run --provider opencode`:
+    `cp "$(npm root -g)/@osfactory/otel-hook/integrations/opencode/otel-hook-bridge.js" .opencode/plugins/`.
+    Set `OTEL_HOOK_OPENCODE_COMMAND` to add exporter flags. See
+    [docs/providers/opencode.md](docs/providers/opencode.md).
+
+`antigravity` and `opencode` are registered but marked `experimental`: parts of
+their field and lifecycle mapping are reconstructions pending confirmation
+against real captures.
+Selecting one logs a warning to stderr, `providers` reports its open promotion
 gates, and `--no-experimental` excludes it entirely.
 
 ## CLI

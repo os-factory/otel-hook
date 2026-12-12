@@ -1,0 +1,11 @@
+{
+  "fixture": "session-created-child-v1.json",
+  "sourceContract": "otel-hook/opencode bridge envelope v1 (integrations/opencode/otel-hook-bridge.js); fields copied from V1 session.created properties.info (SessionInfo: id, parentID, agent, version, time.created) from packages/schema/src/v1/session.ts@v1.19.6; parentID set by the task tool",
+  "provider": "opencode",
+  "providerVersionObserved": "1.19.6",
+  "capturedDate": "2026-12-12",
+  "author": "otel-hook opencode provider owner (agent)",
+  "sanitization": "Shape only. Every value is invented: ids are fabricated, prompt/tool text is placeholder, paths live under a fictional /workspace tree.",
+  "licenseBasis": "Original synthetic authorship: field names reproduce OpenCode's MIT-licensed plugin and event types, all values are this repository's own.",
+  "sha256": "69dba4a938937f0796626001188ef0ac23a64c21e6b9162649d99548b7789c2f"
+}

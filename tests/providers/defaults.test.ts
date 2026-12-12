@@ -12,9 +12,9 @@ import { BUILT_IN_PROVIDERS } from "../../src/providers/registry.js";
 import { createFixtureAdapter } from "../../src/testing/fixture-adapter.js";
 
 describe("default provider registry", () => {
-  it("registers all five adapters, alphabetically and without duplicates", () => {
+  it("registers every adapter, alphabetically and without duplicates", () => {
     const ids = createDefaultProviderRegistry().adapters.map((adapter) => adapter.id);
-    expect(ids).toEqual(["antigravity", "claude-code", "codex", "cursor", "gemini-cli"]);
+    expect(ids).toEqual(["antigravity", "claude-code", "codex", "cursor", "gemini-cli", "opencode"]);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -31,8 +31,9 @@ describe("default provider registry", () => {
     expect(first.adapters[0]).not.toBe(second.adapters[0]);
   });
 
-  it("marks Antigravity — and only Antigravity — as experimental", () => {
-    expect(EXPERIMENTAL_PROVIDER_IDS).toEqual(["antigravity"]);
+  it("marks Antigravity and OpenCode — and only those — as experimental", () => {
+    expect(EXPERIMENTAL_PROVIDER_IDS).toEqual(["antigravity", "opencode"]);
+    expect(isExperimentalProvider("opencode")).toBe(true);
     expect(isExperimentalProvider("antigravity")).toBe(true);
     expect(isExperimentalProvider("claude-code")).toBe(false);
     expect(findProviderDescriptor("antigravity")?.promotionGates.length).toBeGreaterThan(0);
@@ -46,7 +47,8 @@ describe("default provider registry", () => {
       (adapter) => adapter.id,
     );
     expect(ids).not.toContain("antigravity");
-    expect(ids).toHaveLength(PROVIDER_DESCRIPTORS.length - 1);
+    expect(ids).not.toContain("opencode");
+    expect(ids).toHaveLength(PROVIDER_DESCRIPTORS.length - EXPERIMENTAL_PROVIDER_IDS.length);
   });
 
   it("restricts to named providers and accepts a host's own adapter", () => {
