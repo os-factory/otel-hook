@@ -1,3 +1,10 @@
+# [0.19.0](https://github.com/os-factory/otel-hook/compare/v0.18.0...v0.19.0) (2026-12-12)
+
+
+### Features
+
+* install the privacy and semconv entries without the OpenTelemetry SDK ([#48](https://github.com/os-factory/otel-hook/issues/48)) ([60af7fb](https://github.com/os-factory/otel-hook/commit/60af7fb9b2cc22ba66d112d395286983ed39aef4))
+
 # [0.18.0](https://github.com/os-factory/otel-hook/compare/v0.17.1...v0.18.0) (2026-12-12)
 
 
