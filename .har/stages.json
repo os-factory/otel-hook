@@ -10,6 +10,7 @@
     "typecheck",
     "build",
     "fixtures-validate",
+    "provider-conformance",
     "lint",
     "unit-tests",
     "readiness"
@@ -83,7 +84,7 @@
     {
       "id": "build",
       "kind": "test",
-      "description": "Build the library and CLI (tsup → dist/)",
+      "description": "Build the library and CLI (tsup \u2192 dist/)",
       "command": "${NPM_BIN:-npm} run build",
       "artifacts": [],
       "requiresAgentId": true,
@@ -94,6 +95,15 @@
       "kind": "test",
       "description": "Validate fixture provenance sidecars",
       "command": "${NPM_BIN:-npm} run fixtures:validate",
+      "artifacts": [],
+      "requiresAgentId": true,
+      "tier": "quick"
+    },
+    {
+      "id": "provider-conformance",
+      "kind": "test",
+      "description": "Provider factory gate: every registered adapter passes the shared conformance suite (PROVIDER=<id> for one)",
+      "script": "stages/provider-conformance.sh",
       "artifacts": [],
       "requiresAgentId": true,
       "tier": "quick"

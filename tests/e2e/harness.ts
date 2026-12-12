@@ -12,6 +12,7 @@ import { access, mkdtemp, rm } from "node:fs/promises";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
+import { CONFORMANCE_KITS } from "../providers/conformance/kits.js";
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
 export const CLI_PATH = path.join(REPO_ROOT, "dist", "cli.js");
@@ -164,98 +165,21 @@ export type ProviderCase = {
   readonly secret: string;
 };
 
-const CLAUDE_SECRET = "claude-prompt-secret-do-not-export";
-const CURSOR_SECRET = "cursor-prompt-secret-do-not-export";
-const CODEX_SECRET = "codex-prompt-secret-do-not-export";
-const GEMINI_SECRET = "gemini-prompt-secret-do-not-export";
-const ANTIGRAVITY_SECRET = "antigravity-input-secret-do-not-export";
-
 /**
- * One representative payload per registered provider.
+ * One representative payload per registered provider: each provider's
+ * conformance-kit privacy probe (`tests/providers/<id>/conformance.kit.ts`).
  *
- * Each is written in the shape that provider's own adapter declares, and each
- * carries a distinctive text so a single assertion can prove the default privacy
- * posture held all the way to the wire.
+ * Derived rather than listed, so registering a provider — which requires a kit —
+ * is what puts it on the CLI-to-OTLP path below. Each probe carries a distinctive
+ * text, so a single assertion proves the default privacy posture held all the way
+ * to the wire.
  */
-export const PROVIDER_CASES: readonly ProviderCase[] = [
-  {
-    providerId: "claude-code",
-    payload: (sessionId) => ({
-      hook_event_name: "UserPromptSubmit",
-      session_id: sessionId,
-      transcript_path: "/workspace/fixture-repo/.claude/transcript.jsonl",
-      cwd: "/workspace/fixture-repo",
-      prompt: CLAUDE_SECRET,
-    }),
-    expectedStdout: "",
-    secret: CLAUDE_SECRET,
-  },
-  {
-    providerId: "cursor",
-    payload: (sessionId) => ({
-      hook_event_name: "beforeSubmitPrompt",
-      conversation_id: sessionId,
-      generation_id: "gen-e2e-1",
-      session_id: sessionId,
-      model: "cursor-model",
-      cursor_version: "2026.07.17-e2e",
-      workspace_roots: ["/workspace/fixture-repo"],
-      prompt: CURSOR_SECRET,
-      user_email: "cursor-e2e@example.invalid",
-      transcript_path: null,
-    }),
-    // beforeSubmitPrompt is the one Cursor decision event keyed `continue` rather
-    // than `permission`, so the adapter must answer with exactly that and nothing
-    // else.
-    expectedStdout: '{"continue":true}',
-    secret: CURSOR_SECRET,
-  },
-  {
-    providerId: "codex",
-    payload: (sessionId) => ({
-      hook_event_name: "UserPromptSubmit",
-      session_id: sessionId,
-      cwd: "/workspace/fixture-repo",
-      turn_id: "turn-e2e-1",
-      prompt: CODEX_SECRET,
-      occurred_at: 1_700_000_001_000,
-    }),
-    expectedStdout: "",
-    secret: CODEX_SECRET,
-  },
-  {
-    providerId: "gemini-cli",
-    // An *end* edge. A lone `*.start` is deliberately not exported — the end edge
-    // emits the one complete span for a scope — so a start-only payload would give
-    // this end-to-end assertion no bytes on the wire to check.
-    payload: (sessionId) => ({
-      session_id: sessionId,
-      hook_event_name: "AfterTool",
-      cwd: "/workspace/fixture-repo",
-      timestamp: "2026-07-25T10:00:06.000Z",
-      tool_name: "read_file",
-      tool_input: { path: GEMINI_SECRET },
-      tool_response: { llmContent: GEMINI_SECRET },
-    }),
-    expectedStdout: "",
-    secret: GEMINI_SECRET,
-  },
-  {
-    providerId: "antigravity",
-    // An *end* edge, for the same reason as the gemini-cli case above.
-    payload: (sessionId) => ({
-      hookEventName: "PostToolUse",
-      conversationId: sessionId,
-      workspacePaths: ["/workspace/fixture-repo"],
-      stepIdx: 3,
-      invocationNum: 1,
-      toolName: "run_command",
-      toolResponse: { stdout: ANTIGRAVITY_SECRET },
-    }),
-    expectedStdout: "",
-    secret: ANTIGRAVITY_SECRET,
-  },
-];
+export const PROVIDER_CASES: readonly ProviderCase[] = CONFORMANCE_KITS.map((kit) => ({
+  providerId: kit.providerId,
+  payload: kit.privacyProbe.payload,
+  expectedStdout: kit.privacyProbe.expectedStdout,
+  secret: kit.privacyProbe.secret,
+}));
 
 export const findProviderCase = (providerId: string): ProviderCase => {
   const found = PROVIDER_CASES.find((entry) => entry.providerId === providerId);

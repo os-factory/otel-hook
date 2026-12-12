@@ -597,70 +597,10 @@ describe("delivery identity: Antigravity", () => {
 });
 
 describe("delivery identity: per-callback gap diagnostics", () => {
-  /**
-   * The callbacks each adapter identifies whenever its payload is well formed, so
-   * they need no gap entry. Everything else must have one — that is the assertion.
-   *
-   * Written out rather than derived: deriving it from the resolver would make the
-   * exhaustiveness check tautological, and the point is to notice a hook event added
-   * without anyone deciding its delivery status.
-   */
-  const ALWAYS_IDENTIFIED: Readonly<Record<string, readonly string[]>> = {
-    "claude-code": [],
-    codex: [],
-    cursor: [
-      "sessionStart",
-      "sessionEnd",
-      "beforeSubmitPrompt",
-      "stop",
-      "preToolUse",
-      "postToolUse",
-      "postToolUseFailure",
-    ],
-    "gemini-cli": [],
-    antigravity: ["PreInvocation", "PostInvocation", "PreToolUse", "PostToolUse"],
-  };
-
-  const eventNamesFor = async (providerId: string): Promise<readonly string[]> => {
-    switch (providerId) {
-      case "claude-code":
-        return (await import("../../src/providers/claude/schema.js")).CLAUDE_HOOK_EVENT_NAMES;
-      case "codex":
-        return (await import("../../src/providers/codex/payload.js")).CODEX_HOOK_EVENT_NAMES;
-      case "cursor":
-        return (await import("../../src/providers/cursor/payload.js")).CURSOR_HOOK_EVENT_NAMES;
-      case "gemini-cli":
-        return (await import("../../src/providers/gemini/schema.js")).GEMINI_HOOK_EVENT_NAMES;
-      default:
-        return (await import("../../src/providers/antigravity/payload.js"))
-          .ANTIGRAVITY_HOOK_EVENT_NAMES;
-    }
-  };
-
-  for (const providerId of ["claude-code", "codex", "cursor", "gemini-cli", "antigravity"]) {
-    it(`explains every ${providerId} callback it cannot identify`, async () => {
-      const adapter = adapterFor(providerId);
-      const gaps = adapter.deliveryGaps ?? {};
-      const alwaysIdentified = ALWAYS_IDENTIFIED[providerId] ?? [];
-
-      for (const name of await eventNamesFor(providerId)) {
-        if (alwaysIdentified.includes(name)) {
-          continue;
-        }
-        // Every remaining callback either has no identity or has one only when an
-        // optional field is present. Both cases end in the same diagnostic, so both
-        // owe an operator a reason naming the field that would close the gap.
-        expect(readDeliveryGap(adapter, name), `${providerId} ${name}`).toBeDefined();
-      }
-
-      // And nothing is documented that the adapter does not recognize, which would
-      // be a gap table drifting away from the protocol it describes.
-      const recognized = new Set(await eventNamesFor(providerId));
-      for (const documented of Object.keys(gaps)) {
-        expect(recognized.has(documented), `${providerId} ${documented}`).toBe(true);
-      }
-    });
-  }
+  // Per-provider gap exhaustiveness ("every callback it cannot always identify is
+  // explained, and the table names no unknown event") is enforced for every
+  // registered provider by tests/providers/conformance.test.ts, from each
+  // provider's conformance kit.
 
   it("declares a gap table even for the adapter that identifies nothing", () => {
     // Especially for that one: `provider-declares-none` is where a bare reason code
@@ -719,28 +659,8 @@ describe("delivery identity: per-callback gap diagnostics", () => {
   });
 });
 
-describe("delivery identity: malformed input", () => {
-  const malformed: readonly [string, unknown][] = [
-    ["null", null],
-    ["a bare string", "not a payload"],
-    ["an array", [1, 2, 3]],
-    ["an empty object", {}],
-    ["a nested-only object", { deeply: { nested: true } }],
-    ["a known event with a missing session", { hook_event_name: "PostToolUse" }],
-    ["a known event with a non-string id", { hook_event_name: "PostToolUse", session_id: 7 }],
-    ["an unrecognized event name", { hook_event_name: "NotAnEvent", session_id: "s" }],
-  ];
-
-  for (const providerId of ["claude-code", "codex", "cursor", "gemini-cli", "antigravity"]) {
-    for (const [label, payload] of malformed) {
-      it(`${providerId} claims nothing for ${label}`, () => {
-        const read = claimFor(providerId, payload);
-        expect(read.claim).toBeUndefined();
-        expect(read.rejection).toBeUndefined();
-      });
-    }
-  }
-});
+// Hostile and malformed input ("never throws, claims nothing") is enforced for
+// every registered provider by tests/providers/conformance.test.ts.
 
 describe("delivery identity: declared capability matches behaviour", () => {
   it("declares coverage that matches whether the adapter can identify anything", () => {

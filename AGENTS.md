@@ -61,6 +61,12 @@ npm run check
 Provider changes require contract fixtures, replay tests, privacy assertions,
 and actual CLI-to-captured-OTLP integration coverage where applicable.
 
+Adding or re-deriving a provider goes through the provider factory: follow the
+[`add-provider` skill](.claude/skills/add-provider/SKILL.md) and
+[`docs/provider-factory.md`](docs/provider-factory.md). Every registered
+provider needs a conformance kit, and `npm run provider:verify -- <id>` must
+pass.
+
 <!-- har:agent-environment:start -->
 ## HAR / agent environment
 
