@@ -7,6 +7,11 @@ import { CODEX_PROVIDER_ID } from "./codex/version.js";
 import { createCursorAdapter } from "./cursor/adapter.js";
 import { CURSOR_PROVIDER_ID } from "./cursor/payload.js";
 import { createGeminiCliAdapter, GEMINI_PROVIDER_ID } from "./gemini/adapter.js";
+import { createGithubCopilotAdapter, GITHUB_COPILOT_PROVIDER_ID } from "./github-copilot/adapter.js";
+import {
+  GITHUB_COPILOT_PROMOTION_GATES,
+  GITHUB_COPILOT_PROVIDER_MATURITY,
+} from "./github-copilot/maturity.js";
 import { createOpencodeAdapter, OPENCODE_PROVIDER_ID } from "./opencode/adapter.js";
 import { OPENCODE_PROMOTION_GATES, OPENCODE_PROVIDER_MATURITY } from "./opencode/maturity.js";
 import {
@@ -83,6 +88,13 @@ export const PROVIDER_DESCRIPTORS: readonly ProviderDescriptor[] = Object.freeze
     title: "Gemini CLI",
     createAdapter: (): ProviderAdapter => createGeminiCliAdapter(),
     promotionGates: Object.freeze([]),
+  }),
+  Object.freeze({
+    id: GITHUB_COPILOT_PROVIDER_ID,
+    maturity: GITHUB_COPILOT_PROVIDER_MATURITY,
+    title: "GitHub Copilot — VS Code agent, CLI, cloud agent (experimental)",
+    createAdapter: (): ProviderAdapter => createGithubCopilotAdapter(),
+    promotionGates: GITHUB_COPILOT_PROMOTION_GATES,
   }),
   Object.freeze({
     id: OPENCODE_PROVIDER_ID,

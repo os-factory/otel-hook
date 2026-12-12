@@ -1,0 +1,8 @@
+{
+  "sessionId": "ses-contract-copilot-0001",
+  "timestamp": 1765000007000,
+  "cwd": "/workspace/contract-repo",
+  "transcriptPath": "/workspace/contract-repo/.copilot/transcript.jsonl",
+  "stopReason": "end_turn",
+  "stop_hook_active": false
+}

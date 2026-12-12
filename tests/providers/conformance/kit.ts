@@ -22,6 +22,12 @@ export type ConformanceSample = {
   readonly name: string;
   /** A raw hook payload exactly as the provider would write it to stdin. */
   readonly payload: unknown;
+  /**
+   * The event name the registration passes as `otel-hook run --event`, for a
+   * protocol whose payload does not name its event (GitHub Copilot). Omit when
+   * the payload names it.
+   */
+  readonly eventHint?: string;
 };
 
 export type ProviderConformanceKit = {
@@ -69,6 +75,8 @@ export type ProviderConformanceKit = {
     readonly expectedStdout: string;
     /** Text that must never appear in what is exported. */
     readonly secret: string;
+    /** As {@link ConformanceSample.eventHint}: passed as `--event` end to end. */
+    readonly eventHint?: string;
   };
 };
 

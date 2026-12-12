@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "otel-hook run --provider github-copilot --event sessionStart",
+        "powershell": "otel-hook run --provider github-copilot --event sessionStart",
+        "timeoutSec": 10
+      }
+    ],
+    "sessionEnd": [
+      {
+        "type": "command",
+        "bash": "otel-hook run --provider github-copilot --event sessionEnd",
+        "powershell": "otel-hook run --provider github-copilot --event sessionEnd",
+        "timeoutSec": 10
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "bash": "otel-hook run --provider github-copilot --event userPromptSubmitted",
+        "powershell": "otel-hook run --provider github-copilot --event userPromptSubmitted",
+        "timeoutSec": 10
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "otel-hook run --provider github-copilot --event preToolUse",
+        "powershell": "otel-hook run --provider github-copilot --event preToolUse",
+        "timeoutSec": 10
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "bash": "otel-hook run --provider github-copilot --event postToolUse",
+        "powershell": "otel-hook run --provider github-copilot --event postToolUse",
+        "timeoutSec": 10
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "type": "command",
+        "bash": "otel-hook run --provider github-copilot --event postToolUseFailure",
+        "powershell": "otel-hook run --provider github-copilot --event postToolUseFailure",
+        "timeoutSec": 10
+      }
+    ],
+    "preCompact": [
+      {
+        "type": "command",
+        "bash": "otel-hook run --provider github-copilot --event preCompact",
+        "powershell": "otel-hook run --provider github-copilot --event preCompact",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}
