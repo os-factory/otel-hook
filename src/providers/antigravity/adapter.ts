@@ -142,7 +142,7 @@ export const createAntigravityAdapter = (
       occurredAt: 0,
       discriminator,
     });
-    const [firstWorkspacePath] = payload.workspacePaths;
+    const [firstWorkspacePath] = classified.payload.workspacePaths;
     const workspace =
       firstWorkspacePath === undefined
         ? unknownWorkspaceIdentity()
@@ -231,7 +231,7 @@ export const createAntigravityAdapter = (
     }
 
     // One workspace names the session's directory; several name none for routing.
-    const [onlyWorkspacePath, ...otherWorkspacePaths] = payload.workspacePaths;
+    const [onlyWorkspacePath, ...otherWorkspacePaths] = classified.payload.workspacePaths;
     return {
       status: "parsed",
       events: factory.events(),

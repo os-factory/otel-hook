@@ -190,6 +190,25 @@ describe("antigravity adapter: parse() unit behaviour", () => {
       expect(result.error.code).toBe("invalid-input");
     }
   });
+
+  it("names a single workspace path as the session's directory, and none for several", () => {
+    const adapter = createAntigravityAdapter();
+    const context = unitContext();
+    const directoryOf = (payload: unknown) => {
+      const detection = adapter.detect(detectionInput(payload), context);
+      const result = adapter.parse(
+        { ...detectionInput(payload), detection, identity: createTestIdentity(), sequenceBase: 0 },
+        context,
+      );
+      expect(result.status).toBe("parsed");
+      return result.status === "parsed" ? result.workspaceDirectory : undefined;
+    };
+
+    const single = loadAntigravityFixture("session-start.json") as Record<string, unknown>;
+    expect(directoryOf(single)).toBe("/workspace/example-repo");
+    expect(directoryOf({ ...single, workspacePaths: ["/workspace/a", "/workspace/b"] })).toBeUndefined();
+    expect(directoryOf({ ...single, workspacePaths: [] })).toBeUndefined();
+  });
 });
 
 describe("antigravity adapter: lifecycle mapping", () => {
