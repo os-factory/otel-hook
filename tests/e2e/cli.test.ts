@@ -65,6 +65,7 @@ describe("otel-hook CLI: non-hook commands", () => {
       "codex",
       "cursor",
       "gemini-cli",
+      "github-copilot",
       "opencode",
     ]);
     // Antigravity's mapping is a reconstruction; that must stay visible to a
@@ -72,7 +73,7 @@ describe("otel-hook CLI: non-hook commands", () => {
     expect(listing.find((entry) => entry.id === "antigravity")?.maturity).toBe("experimental");
     expect(
       listing
-        .filter((entry) => entry.id !== "antigravity" && entry.id !== "opencode")
+        .filter((entry) => !["antigravity", "github-copilot", "opencode"].includes(entry.id))
         .every((entry) => entry.maturity === "stable"),
     ).toBe(true);
     // Cursor is the one provider whose protocol reads a response from stdout.
@@ -106,6 +107,7 @@ describe("otel-hook CLI: non-hook commands", () => {
       "codex=partial",
       "cursor=partial",
       "gemini-cli=none",
+      "github-copilot=none",
       "opencode=partial",
     ]);
   });
@@ -176,8 +178,7 @@ describe("otel-hook run: every registered provider", () => {
       const result = await runCliProcess(
         [
           "run",
-          "--provider",
-          providerCase.providerId,
+          ...providerCase.providerArgs,
           "--endpoint",
           collector.url,
           "--state-dir",
@@ -482,8 +483,7 @@ describe("otel-hook run: identity isolation and concurrency", () => {
         runCliProcess(
           [
             "run",
-            "--provider",
-            providerCase.providerId,
+            ...providerCase.providerArgs,
             "--endpoint",
             collector.url,
             "--state-dir",

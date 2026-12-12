@@ -1,0 +1,11 @@
+{
+  "fixture": "preToolUse--bash.json",
+  "sourceContract": "GitHub Copilot hooks reference (docs.github.com/en/copilot/reference/hooks-reference, 'Hook event input payloads'), camelCase format, as read 2026-12-12 against VS Code 1.150.0; event preToolUse (the camelCase payload does not name its event: it is the file-name prefix, passed as --event)",
+  "provider": "github-copilot",
+  "providerVersionObserved": "vscode-1.150.0",
+  "capturedDate": "2026-12-12",
+  "author": "otel-hook github-copilot provider owner (agent)",
+  "sanitization": "Shape only. Every value is invented: ids are fabricated, prompt/tool/response text is placeholder, paths live under a fictional /workspace tree.",
+  "licenseBasis": "Original synthetic authorship: field names reproduce GitHub's published hook contract, all values are this repository's own.",
+  "sha256": "ec4c6ac1bc21e13dbb19a65868f0824774e4a79df15df1c0a7c37362d6faf26e"
+}

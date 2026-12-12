@@ -273,6 +273,7 @@ export const runHookCommand = async (command: CliRunCommand, io: CliIo): Promise
       transport: command.transport,
       environment,
       ...(selection.providerHint === undefined ? {} : { providerHint: selection.providerHint }),
+      ...(command.eventHint === undefined ? {} : { eventHint: command.eventHint }),
       ...(identityClaims.length === 0 ? {} : { identityClaims }),
       ...(Object.keys(command.consumerAttributes).length === 0
         ? {}

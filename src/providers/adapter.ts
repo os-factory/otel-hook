@@ -32,6 +32,16 @@ export type ProviderDetectionInput = {
   readonly environment: Readonly<Record<string, string | undefined>>;
   /** Caller's assertion of the provider, e.g. from a CLI flag. */
   readonly providerHint?: string;
+  /**
+   * Caller's assertion of the provider's own event name, e.g. from
+   * `otel-hook run --event <name>`.
+   *
+   * For protocols whose payload does not name its event (GitHub Copilot's
+   * camelCase hooks): the registration knows which event it was installed for,
+   * and is the only honest source. An adapter whose payload carries the event
+   * name ignores it. Never inferred from payload shape.
+   */
+  readonly eventHint?: string;
 };
 
 export const providerDetectionSchema = z.strictObject({

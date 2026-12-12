@@ -61,6 +61,7 @@ describe("public surface", () => {
       "createGeminiCliAdapter",
       "createAntigravityAdapter",
       "createOpencodeAdapter",
+      "createGithubCopilotAdapter",
       "createDefaultProviderRegistry",
       "describeProviderCatalog",
       "PROVIDER_DESCRIPTORS",
@@ -191,11 +192,12 @@ describe("public surface", () => {
       "codex",
       "cursor",
       "gemini-cli",
+      "github-copilot",
       "opencode",
     ]);
     expect(
       catalog.filter((entry) => entry.maturity === "experimental").map((entry) => entry.id),
-    ).toEqual(["antigravity", "opencode"]);
+    ).toEqual(["antigravity", "github-copilot", "opencode"]);
   });
 
   it("keeps unstable internals out of the curated subpaths", () => {

@@ -1,0 +1,9 @@
+{
+  "sessionId": "ses-contract-copilot-0001",
+  "timestamp": 1765000011000,
+  "cwd": "/workspace/contract-repo",
+  "hook_event_name": "Notification",
+  "message": "Synthetic notification.",
+  "title": "Shell completed",
+  "notification_type": "shell_completed"
+}

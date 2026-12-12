@@ -157,6 +157,8 @@ export const unreachableCollectorUrl = async (): Promise<string> => {
 
 export type ProviderCase = {
   readonly providerId: string;
+  /** `--provider <id>`, plus `--event <name>` for a protocol whose payload omits it. */
+  readonly providerArgs: readonly string[];
   /** Payload in that provider's own hook protocol shape. */
   readonly payload: (sessionId: string) => Record<string, unknown>;
   /** Exact bytes the provider's protocol requires on stdout. */
@@ -176,6 +178,11 @@ export type ProviderCase = {
  */
 export const PROVIDER_CASES: readonly ProviderCase[] = CONFORMANCE_KITS.map((kit) => ({
   providerId: kit.providerId,
+  providerArgs: [
+    "--provider",
+    kit.providerId,
+    ...(kit.privacyProbe.eventHint === undefined ? [] : ["--event", kit.privacyProbe.eventHint]),
+  ],
   payload: kit.privacyProbe.payload,
   expectedStdout: kit.privacyProbe.expectedStdout,
   secret: kit.privacyProbe.secret,

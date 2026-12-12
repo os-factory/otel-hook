@@ -39,7 +39,7 @@ URLs + tags and to mark anything unproven **UNCONFIRMED**. Ask it explicitly:
 | Host offers | Do this |
 | --- | --- |
 | Command hooks with JSON stdin | Adapter parses the host's payload directly. Registration planner writes the host's hook file. |
-| Command hooks whose payload lacks the event name | The registered command must name it (e.g. `--event <name>`); never guess it from field shapes. |
+| Command hooks whose payload lacks the event name | The registered command names it with `otel-hook run --event <name>`, which reaches the adapter as `eventHint`; never guess it from field shapes. Kit samples carry `eventHint` (name fixtures `<event>--<case>.json`). Reference: `github-copilot`. |
 | In-process plugins only (no command hooks) | Ship a tiny bridge plugin under `integrations/<id>/` that forwards a **versioned envelope** to `otel-hook run --provider <id>` on stdin, fire-and-forget. The adapter's contract is that envelope (a literal `bridge` id makes detection unambiguous); document which host types each field is copied from, and test the bridge against fakes of the host API with its output replayed through the adapter. Reference: `integrations/opencode/`. |
 | Native OpenTelemetry only | Usually *don't* add an adapter; document the host's OTel settings in the README instead. |
 

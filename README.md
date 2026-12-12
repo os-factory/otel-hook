@@ -39,6 +39,7 @@ indistinguishable in the data.
 | `gemini-cli`  | Gemini CLI         | stable       | silent          | cumulative        | `setup` (global and project) |
 | `antigravity` | Google Antigravity | experimental | silent          | delta             | `setup --settings-file`      |
 | `opencode`    | OpenCode (V1 + V2) | experimental | silent          | delta             | bridge plugin[^2]            |
+| `github-copilot` | GitHub Copilot (VS Code agent, CLI, cloud agent) | experimental | silent | — (no usage in hooks) | hook file[^3] |
 
 [^1]: Codex's counters are cumulative over the **whole session**, not per turn:
     every usage-bearing hook stamps the rollout's running `total_token_usage`.
@@ -56,7 +57,13 @@ indistinguishable in the data.
     Set `OTEL_HOOK_OPENCODE_COMMAND` to add exporter flags. See
     [docs/providers/opencode.md](docs/providers/opencode.md).
 
-`antigravity` and `opencode` are registered but marked `experimental`: parts of
+[^3]: Copilot's camelCase hook payloads do not name their event, so every
+    registered command passes `--event <name>`. Copy
+    `integrations/github-copilot/otel-hook.json` from this package to
+    `.github/hooks/`; VS Code agent mode, the Copilot CLI, and the cloud agent all
+    read it. See [docs/providers/github-copilot.md](docs/providers/github-copilot.md).
+
+`antigravity`, `opencode`, and `github-copilot` are registered but marked `experimental`: parts of
 their field and lifecycle mapping are reconstructions pending confirmation
 against real captures.
 Selecting one logs a warning to stderr, `providers` reports its open promotion

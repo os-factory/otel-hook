@@ -3,6 +3,7 @@ import { CLAUDE_CODE_PROVIDER_ID } from "../providers/claude/detect.js";
 import { CODEX_PROVIDER_ID } from "../providers/codex/version.js";
 import { CURSOR_PROVIDER_ID } from "../providers/cursor/payload.js";
 import { GEMINI_PROVIDER_ID } from "../providers/gemini/adapter.js";
+import { GITHUB_COPILOT_PROVIDER_ID } from "../providers/github-copilot/adapter.js";
 import { OPENCODE_PROVIDER_ID } from "../providers/opencode/adapter.js";
 
 /**
@@ -64,6 +65,16 @@ export const PROVIDER_REGISTRATION_SUPPORT: readonly ProviderRegistrationSupport
     supported: true,
     reason: "the Gemini CLI settings.json hooks schema and event vocabulary are recorded by the gemini adapter",
     helper: "mergeGeminiHookRegistration",
+  }),
+  Object.freeze({
+    providerId: GITHUB_COPILOT_PROVIDER_ID,
+    supported: false,
+    reason:
+      "the .github/hooks/*.json document and its camelCase events are documented at " +
+      "docs.github.com/en/copilot/reference/hooks-reference, but every event needs its own command " +
+      "(--event <name>), which the shared planners do not model yet; copy " +
+      "integrations/github-copilot/otel-hook.json to .github/hooks/ instead (docs/providers/github-copilot.md)",
+    evidenceBlocker: "a planner that writes a per-event command into a version-1 .github/hooks document",
   }),
   Object.freeze({
     providerId: OPENCODE_PROVIDER_ID,

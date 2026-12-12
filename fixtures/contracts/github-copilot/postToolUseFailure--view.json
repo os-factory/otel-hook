@@ -1,0 +1,10 @@
+{
+  "sessionId": "ses-contract-copilot-0001",
+  "timestamp": 1765000004000,
+  "cwd": "/workspace/contract-repo",
+  "toolName": "view",
+  "toolArgs": {
+    "path": "missing.txt"
+  },
+  "error": "synthetic failure message"
+}

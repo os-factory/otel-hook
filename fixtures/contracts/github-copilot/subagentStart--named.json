@@ -1,0 +1,8 @@
+{
+  "sessionId": "ses-contract-copilot-0001",
+  "timestamp": 1765000008000,
+  "cwd": "/workspace/contract-repo",
+  "transcriptPath": "/workspace/contract-repo/.copilot/transcript.jsonl",
+  "agentName": "reviewer",
+  "agentDisplayName": "Reviewer"
+}
