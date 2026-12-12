@@ -1,3 +1,10 @@
+## [0.17.1](https://github.com/os-factory/otel-hook/compare/v0.17.0...v0.17.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* align the Antigravity adapter with the published hooks contract ([#46](https://github.com/os-factory/otel-hook/issues/46)) ([383a26c](https://github.com/os-factory/otel-hook/commit/383a26c524b9db0d12b8c39b3ef4b24c0e3f47e4)), closes [#78](https://github.com/os-factory/otel-hook/issues/78)
+
 # [0.17.0](https://github.com/os-factory/otel-hook/compare/v0.16.0...v0.17.0) (2026-12-10)
 
 
