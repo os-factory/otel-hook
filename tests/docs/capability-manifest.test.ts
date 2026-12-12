@@ -6,8 +6,10 @@ import { describe, expect, it } from "vitest";
 
 import { runProvidersCommand } from "../../src/cli/providers.js";
 import type { CliIo } from "../../src/cli/context.js";
+import { DEFAULT_PROVIDERS_POLICY, MAX_EXPORT_DESTINATIONS } from "../../src/config/index.js";
 import {
   buildCapabilityManifest,
+  OPT_IN_USAGE,
   renderCapabilityManifestText,
   renderCapabilityMatrixMarkdown,
   renderSignalCapabilityTable,
@@ -99,7 +101,14 @@ describe("provider capability manifest", () => {
     expect(manifest.exportSignals).toEqual({
       traces: "otlp-http-protobuf",
       logs: "otlp-http-protobuf",
-      metrics: "unsupported",
+      metrics: "otlp-http-protobuf",
+    });
+    expect(manifest.signalsOnByDefault).toEqual(["traces"]);
+    expect(manifest.destinations).toEqual({
+      maxDestinations: MAX_EXPORT_DESTINATIONS,
+      signalsPerDestination: true,
+      spool: "per-destination",
+      maxRepositoryScopes: 64,
     });
     expect(manifest.providers.map((provider) => provider.id)).toEqual([
       "antigravity",
@@ -126,12 +135,39 @@ describe("provider capability manifest", () => {
     const codex = manifest.providers.find((provider) => provider.id === "codex");
     expect(codex?.cumulativeUsageSeries).toBe("session-lifetime");
 
+    expect(
+      Object.fromEntries(manifest.providers.map((provider) => [provider.id, provider.usageSource])),
+    ).toEqual({
+      antigravity: "none",
+      "claude-code": "opt-in-file-read",
+      codex: "opt-in-file-read",
+      cursor: "hook-payload",
+      "gemini-cli": "hook-payload",
+    });
+    expect(manifest.providers.find((provider) => provider.id === "claude-code")?.optInUsage).toEqual({
+      setting: "providers.claudeCode.readTranscriptUsage",
+      flag: "--claude-transcript-usage",
+      environmentVariable: "OTEL_HOOK_CLAUDE_TRANSCRIPT_USAGE",
+      reads: "Claude Code session transcript",
+    });
+
     for (const provider of manifest.providers) {
+      expect(provider.optInUsage === undefined).toBe(provider.usageSource !== "opt-in-file-read");
       expect(provider.logSignals).toEqual(
         logSignalsForLifecycleEvents(provider.lifecycleEvents as readonly CanonicalEventType[]),
       );
       expect(provider.registrationSupported).toBe(true);
     }
+  });
+
+  it("names one opt-in usage read per provider setting, and each is off by default", () => {
+    const settings = Object.entries(DEFAULT_PROVIDERS_POLICY).flatMap(([provider, policy]) =>
+      Object.entries(policy ?? {}).map(([key, value]) => {
+        expect(value, `providers.${provider}.${key}`).toBe(false);
+        return `providers.${provider}.${key}`;
+      }),
+    );
+    expect(Object.values(OPT_IN_USAGE).map((entry) => entry.setting).sort()).toEqual(settings.sort());
   });
 
   it("prints JSON and text from the same manifest", () => {
@@ -147,7 +183,8 @@ describe("provider capability manifest", () => {
     ).toBe(0);
     expect(text.text()).toBe(renderCapabilityManifestText(manifest));
     expect(text.text()).toContain("manifest version   1");
-    expect(text.text()).toContain("metrics=unsupported");
+    expect(text.text()).toContain("metrics=otlp-http-protobuf");
+    expect(text.text()).toContain("on by default      traces");
     for (const provider of manifest.providers) {
       expect(text.text()).toContain(stdoutProtocolLabel(provider.stdoutProtocol));
       expect(text.text()).toContain(provider.registrationLocation);
@@ -233,7 +270,7 @@ describe("provider capability manifest", () => {
     expect(items[1]?.text).toMatch(/at-least-once/);
     expect(items[6]?.text).toMatch(/Cursor/);
     expect(items[9]?.text).toMatch(/OTLP HTTP\/protobuf/);
-    expect(items[9]?.text).toMatch(/no metrics pipeline/);
+    expect(items[9]?.text).toMatch(/traces, logs, and metrics/);
 
     const docs = (await readdir(path.join(REPO_ROOT, "docs"))).filter((name) => name.endsWith(".md"));
     const files = ["README.md", ...docs.map((name) => path.join("docs", name))];

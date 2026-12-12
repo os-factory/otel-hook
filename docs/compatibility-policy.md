@@ -187,4 +187,10 @@ updating both.
 - 2026-11-02 — **Provider capability manifest version 1.** `otel-hook providers`
   text and `--json` render one manifest derived from adapter declarations.
   The README provider matrix and `docs/provider-capability-manifest.json` are
-  the same document, and CI fails when they drift.
+  the same document, and CI fails when they drift. `--json` now prints that
+  manifest object (`{ manifestVersion, exportSignals, signalsOnByDefault,
+  destinations, providers }`) instead of a bare array of providers; read
+  `.providers` for the old list. The manifest states the OTLP protocol of
+  traces, logs, and metrics, which of them are on by default, the
+  multi-destination limits, and each provider's token-usage source (`hook-payload`,
+  `opt-in-file-read` with the setting that enables it, or `none`).

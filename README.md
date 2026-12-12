@@ -28,22 +28,25 @@ intentionally does and does not claim.
 
 `otel-hook providers` prints this table for your installed version. The table
 and `otel-hook providers --json` are two renderings of one versioned manifest
-(`manifestVersion` 1) built from adapter declarations — maturity, lifecycle
-events, usage semantics, stdout behaviour, registration, and the log signals
-each provider can export. The committed copy is
+(`manifestVersion` 1) built from adapter declarations and the default
+configuration — maturity, lifecycle events, usage semantics and where token
+usage comes from, stdout behaviour, registration, and the log signals each
+provider can export — plus what the exporter sends: traces, logs and
+[metrics](#metrics) over OTLP HTTP/protobuf (only traces are on by default),
+to up to 16 [destinations](#multiple-destinations). The committed copy is
 [docs/provider-capability-manifest.json](docs/provider-capability-manifest.json).
 Adapter behaviour is *declared* rather than inferred, because "this provider
 reports no cached tokens" and "this session used no cache" are indistinguishable
 in the data.
 
 <!-- capability-matrix:start -->
-| Provider id   | Agent              | Maturity     | stdout protocol | Usage temporality | Registration                 |
-| ------------- | ------------------ | ------------ | --------------- | ----------------- | ---------------------------- |
-| `antigravity` | Google Antigravity | experimental | silent          | delta             | `setup --settings-file`      |
-| `claude-code` | Claude Code        | stable       | silent          | delta             | `setup` (global and project) |
-| `codex`       | OpenAI Codex CLI   | stable       | silent          | cumulative[^1]    | `setup` (global and project) |
-| `cursor`      | Cursor             | stable       | provider JSON   | delta             | `setup` (global and project) |
-| `gemini-cli`  | Gemini CLI         | stable       | silent          | cumulative        | `setup` (global and project) |
+| Provider id   | Agent              | Maturity     | stdout protocol | Usage temporality | Token usage                          | Registration                 |
+| ------------- | ------------------ | ------------ | --------------- | ----------------- | ------------------------------------ | ---------------------------- |
+| `antigravity` | Google Antigravity | experimental | silent          | delta             | none                                 | `setup --settings-file`      |
+| `claude-code` | Claude Code        | stable       | silent          | delta             | opt-in (`--claude-transcript-usage`) | `setup` (global and project) |
+| `codex`       | OpenAI Codex CLI   | stable       | silent          | cumulative[^1]    | opt-in (`--codex-rollout-usage`)     | `setup` (global and project) |
+| `cursor`      | Cursor             | stable       | provider JSON   | delta             | hook payload                         | `setup` (global and project) |
+| `gemini-cli`  | Gemini CLI         | stable       | silent          | cumulative        | hook payload                         | `setup` (global and project) |
 
 [^1]: OpenAI Codex CLI reports usage as cumulative over the **whole session**, not per turn:
     every usage-bearing hook stamps the running total.
@@ -1529,9 +1532,10 @@ fixing one means updating that test rather than discovering a silent change.
    `tests/parity/codex-gemini.parity.test.ts` establishes our own semantics and
    pins both divergences instead of asserting agreement. The full named set is
    in [docs/compatibility-policy.md](docs/compatibility-policy.md#upstream-divergences).
-10. **Only OTLP HTTP/protobuf is exported, for traces and logs.** `http/json` falls
-    back to a disabled sink with a warning, and there is no metrics pipeline. The
-    logs pipeline is off by default; see [Logs](#logs).
+10. **Only OTLP HTTP/protobuf is exported, for traces, logs, and metrics.**
+    `http/json` falls back to a disabled sink with a warning, for every signal
+    and every destination. The logs and metrics pipelines are off by default; see
+    [Logs](#logs) and [Metrics](#metrics).
 11. **Gemini CLI cache and reasoning tokens never reach a hook.** The CLI's hook
     translator rebuilds `usageMetadata` as exactly
     `{ promptTokenCount, candidatesTokenCount, totalTokenCount }`, so

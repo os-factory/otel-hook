@@ -16,6 +16,12 @@
  */
 
 import {
+  DEFAULT_CONFIG,
+  ENVIRONMENT_VARIABLES,
+  MAX_DESTINATION_SCOPES,
+  MAX_EXPORT_DESTINATIONS,
+} from "../config/index.js";
+import {
   findInstallLocation,
   findRegistrationSupport,
   PROVIDERS_WITHOUT_VERIFIED_LOCATION,
@@ -34,17 +40,98 @@ export const CAPABILITY_MANIFEST_VERSION = 1;
 /**
  * Protocols this package can actually put on the wire.
  *
- * Traces and logs are OTLP HTTP/protobuf. `http/json` is accepted by
- * configuration and then disabled, and there is no metrics pipeline. Per
- * provider, which log signals can appear is `logSignals` on each entry.
+ * Traces, logs and metrics are all OTLP HTTP/protobuf. `http/json` is accepted
+ * by configuration and then disabled, for every signal. Per provider, which log
+ * signals can appear is `logSignals` on each entry.
  */
 export const CAPABILITY_EXPORT_SIGNALS = Object.freeze({
   traces: "otlp-http-protobuf",
   logs: "otlp-http-protobuf",
-  metrics: "unsupported",
+  metrics: "otlp-http-protobuf",
 } as const);
 
 export type CapabilityExportSignals = typeof CAPABILITY_EXPORT_SIGNALS;
+
+export type CapabilitySignal = keyof CapabilityExportSignals;
+
+/**
+ * Signals sent with no configuration at all, read from `DEFAULT_CONFIG`. Logs
+ * and metrics are opt-in (`--logs`, `--metrics`, or a destination's `signals`).
+ */
+const signalsOnByDefault = (): readonly CapabilitySignal[] => {
+  const exporter = DEFAULT_CONFIG.exporter;
+  if (!exporter.enabled) {
+    return [];
+  }
+  return [
+    "traces",
+    ...(exporter.logs.enabled ? (["logs"] as const) : []),
+    ...(exporter.metrics?.enabled === true ? (["metrics"] as const) : []),
+  ];
+};
+
+/**
+ * `exporter.destinations` (docs: README "Multiple destinations"): one hook
+ * process fans every batch out to several OTLP endpoints, each with its own
+ * signal list, disk spool, and optional repository scopes.
+ */
+export type CapabilityDestinations = {
+  readonly maxDestinations: number;
+  /** Each destination names the signals it receives. */
+  readonly signalsPerDestination: true;
+  /** What a destination refuses is kept in that destination's own spool. */
+  readonly spool: "per-destination";
+  /** A destination can be limited to sessions in named repositories. */
+  readonly maxRepositoryScopes: number;
+};
+
+const CAPABILITY_DESTINATIONS: CapabilityDestinations = Object.freeze({
+  maxDestinations: MAX_EXPORT_DESTINATIONS,
+  signalsPerDestination: true,
+  spool: "per-destination",
+  maxRepositoryScopes: MAX_DESTINATION_SCOPES,
+});
+
+/**
+ * Where a provider's token usage comes from.
+ *
+ * - `hook-payload` — the hook callbacks carry the counters.
+ * - `opt-in-file-read` — no hook callback carries a counter; the hook runtime
+ *   (never the adapter) reads one file the payload names, only when the
+ *   `optInUsage` setting is on. Off by default.
+ * - `none` — the adapter emits no generation, so there is nothing to attach
+ *   usage to.
+ */
+export type UsageSource = "hook-payload" | "opt-in-file-read" | "none";
+
+export type OptInUsage = {
+  /** Config path, e.g. `providers.claudeCode.readTranscriptUsage`. */
+  readonly setting: string;
+  readonly flag: string;
+  readonly environmentVariable: string;
+  /** The single file read, named by the payload's `transcript_path`. */
+  readonly reads: string;
+};
+
+/**
+ * The opt-in usage reads, keyed by provider id. Each key of
+ * `DEFAULT_PROVIDERS_POLICY` has exactly one entry here; a test fails when a
+ * new provider setting ships without one.
+ */
+export const OPT_IN_USAGE: Readonly<Record<string, OptInUsage>> = Object.freeze({
+  "claude-code": Object.freeze({
+    setting: "providers.claudeCode.readTranscriptUsage",
+    flag: "--claude-transcript-usage",
+    environmentVariable: ENVIRONMENT_VARIABLES.claudeTranscriptUsage,
+    reads: "Claude Code session transcript",
+  }),
+  codex: Object.freeze({
+    setting: "providers.codex.readRolloutUsage",
+    flag: "--codex-rollout-usage",
+    environmentVariable: ENVIRONMENT_VARIABLES.codexRolloutUsage,
+    reads: "Codex session rollout",
+  }),
+});
 
 export type RegistrationLocation = "global-and-project" | "settings-file" | "unsupported";
 
@@ -60,11 +147,18 @@ export type CapabilityManifestProvider = ProviderCatalogEntry & {
   readonly registrationLocation: RegistrationLocation;
   /** Log signals this provider can populate, derived from `lifecycleEvents`. */
   readonly logSignals: readonly LogSignal[];
+  readonly usageSource: UsageSource;
+  /** Present when `usageSource` is `opt-in-file-read`. */
+  readonly optInUsage?: OptInUsage;
 };
 
 export type CapabilityManifest = {
   readonly manifestVersion: typeof CAPABILITY_MANIFEST_VERSION;
+  /** OTLP protocol per signal. */
   readonly exportSignals: CapabilityExportSignals;
+  /** Signals sent with the default configuration; the rest are opt-in. */
+  readonly signalsOnByDefault: readonly CapabilitySignal[];
+  readonly destinations: CapabilityDestinations;
   readonly providers: readonly CapabilityManifestProvider[];
 };
 
@@ -108,8 +202,29 @@ export const registrationSummary = (location: RegistrationLocation): string => {
   }
 };
 
+const usageSourceOf = (entry: ProviderCatalogEntry): UsageSource => {
+  if (Object.prototype.hasOwnProperty.call(OPT_IN_USAGE, entry.id)) {
+    return "opt-in-file-read";
+  }
+  return entry.lifecycleEvents.includes("generation.end") ? "hook-payload" : "none";
+};
+
+/** Human label shared by the CLI text listing and the README matrix. */
+export const usageSourceLabel = (source: UsageSource, optIn: OptInUsage | undefined): string => {
+  switch (source) {
+    case "hook-payload":
+      return "hook payload";
+    case "opt-in-file-read":
+      return `opt-in (\`${optIn?.flag ?? "?"}\`)`;
+    case "none":
+      return "none";
+  }
+};
+
 const providerFromCatalog = (entry: ProviderCatalogEntry): CapabilityManifestProvider => {
   const support = findRegistrationSupport(entry.id);
+  const usageSource = usageSourceOf(entry);
+  const optInUsage = usageSource === "opt-in-file-read" ? OPT_IN_USAGE[entry.id] : undefined;
   const registrationSupported = support?.supported ?? false;
   const stdoutProtocol = stdoutProtocolOf(entry.requiresHookResponse);
   return {
@@ -140,6 +255,8 @@ const providerFromCatalog = (entry: ProviderCatalogEntry): CapabilityManifestPro
     ...(support?.helper === undefined ? {} : { registrationHelper: support.helper }),
     registrationLocation: registrationLocationOf(entry.id, registrationSupported),
     logSignals: logSignalsForLifecycleEvents(entry.lifecycleEvents as readonly CanonicalEventType[]),
+    usageSource,
+    ...(optInUsage === undefined ? {} : { optInUsage }),
   };
 };
 
@@ -148,6 +265,8 @@ export const buildCapabilityManifest = (
 ): CapabilityManifest => ({
   manifestVersion: CAPABILITY_MANIFEST_VERSION,
   exportSignals: CAPABILITY_EXPORT_SIGNALS,
+  signalsOnByDefault: signalsOnByDefault(),
+  destinations: CAPABILITY_DESTINATIONS,
   providers: describeProviderCatalog({
     includeExperimental: options.includeExperimental ?? true,
   }).map(providerFromCatalog),
@@ -194,6 +313,7 @@ export const renderCapabilityMatrixMarkdown = (manifest: CapabilityManifest): st
     "Maturity",
     "stdout protocol",
     "Usage temporality",
+    "Token usage",
     "Registration",
   ];
   const rows = manifest.providers.map((provider) => [
@@ -202,6 +322,7 @@ export const renderCapabilityMatrixMarkdown = (manifest: CapabilityManifest): st
     provider.maturity,
     stdoutProtocolLabel(provider.stdoutProtocol),
     usageCell(provider),
+    usageSourceLabel(provider.usageSource, provider.optInUsage),
     registrationSummary(provider.registrationLocation),
   ]);
   const table = markdownTable(headers, rows);
@@ -218,6 +339,9 @@ export const capabilityManifestLines = (manifest: CapabilityManifest): readonly 
   const lines: string[] = [
     `manifest version   ${String(manifest.manifestVersion)}`,
     `export signals     traces=${manifest.exportSignals.traces} logs=${manifest.exportSignals.logs} metrics=${manifest.exportSignals.metrics}`,
+    `on by default      ${manifest.signalsOnByDefault.join(", ") || "(none)"}`,
+    `destinations       up to ${String(manifest.destinations.maxDestinations)}, signals per destination, ` +
+      `${manifest.destinations.spool} spool, up to ${String(manifest.destinations.maxRepositoryScopes)} repository scopes`,
     "",
   ];
   for (const entry of manifest.providers) {
@@ -240,6 +364,13 @@ export const capabilityManifestLines = (manifest: CapabilityManifest): readonly 
       `  emits              subagent=${String(entry.emitsSubagentEvents)} compaction=${String(
         entry.emitsCompactionEvents,
       )}`,
+    );
+    lines.push(
+      `  token usage        ${entry.usageSource}${
+        entry.optInUsage === undefined
+          ? ""
+          : ` — ${entry.optInUsage.setting} (${entry.optInUsage.flag}, ${entry.optInUsage.environmentVariable}) reads the ${entry.optInUsage.reads}`
+      }`,
     );
     lines.push(`  stdout protocol    ${stdoutProtocolLabel(entry.stdoutProtocol)}`);
     lines.push(

@@ -52,6 +52,7 @@ describe("otel-hook CLI: non-hook commands", () => {
     const manifest = JSON.parse(result.stdout) as {
       manifestVersion: number;
       exportSignals: { traces: string; logs: string; metrics: string };
+      signalsOnByDefault: readonly string[];
       providers: readonly {
         id: string;
         maturity: string;
@@ -67,8 +68,9 @@ describe("otel-hook CLI: non-hook commands", () => {
     expect(manifest.exportSignals).toEqual({
       traces: "otlp-http-protobuf",
       logs: "otlp-http-protobuf",
-      metrics: "unsupported",
+      metrics: "otlp-http-protobuf",
     });
+    expect(manifest.signalsOnByDefault).toEqual(["traces"]);
     const listing = manifest.providers;
 
     expect(listing.map((entry) => entry.id)).toEqual([

@@ -3,7 +3,16 @@
   "exportSignals": {
     "traces": "otlp-http-protobuf",
     "logs": "otlp-http-protobuf",
-    "metrics": "unsupported"
+    "metrics": "otlp-http-protobuf"
+  },
+  "signalsOnByDefault": [
+    "traces"
+  ],
+  "destinations": {
+    "maxDestinations": 16,
+    "signalsPerDestination": true,
+    "spool": "per-destination",
+    "maxRepositoryScopes": 64
   },
   "providers": [
     {
@@ -47,7 +56,8 @@
         "file-operation",
         "mcp",
         "delegation"
-      ]
+      ],
+      "usageSource": "none"
     },
     {
       "id": "claude-code",
@@ -95,7 +105,14 @@
         "mcp",
         "delegation",
         "compaction"
-      ]
+      ],
+      "usageSource": "opt-in-file-read",
+      "optInUsage": {
+        "setting": "providers.claudeCode.readTranscriptUsage",
+        "flag": "--claude-transcript-usage",
+        "environmentVariable": "OTEL_HOOK_CLAUDE_TRANSCRIPT_USAGE",
+        "reads": "Claude Code session transcript"
+      }
     },
     {
       "id": "codex",
@@ -117,8 +134,8 @@
       "usageTemporality": "cumulative",
       "cumulativeUsageSeries": "session-lifetime",
       "reportsCachedInput": true,
-      "reportsCacheCreation": false,
-      "cacheCreationAccounting": "not-reported",
+      "reportsCacheCreation": true,
+      "cacheCreationAccounting": "included-in-input",
       "reportsReasoningOutput": true,
       "reportsProviderTotal": true,
       "reportsCost": false,
@@ -142,7 +159,14 @@
         "mcp",
         "delegation",
         "compaction"
-      ]
+      ],
+      "usageSource": "opt-in-file-read",
+      "optInUsage": {
+        "setting": "providers.codex.readRolloutUsage",
+        "flag": "--codex-rollout-usage",
+        "environmentVariable": "OTEL_HOOK_CODEX_ROLLOUT_USAGE",
+        "reads": "Codex session rollout"
+      }
     },
     {
       "id": "cursor",
@@ -188,7 +212,8 @@
         "mcp",
         "delegation",
         "compaction"
-      ]
+      ],
+      "usageSource": "hook-payload"
     },
     {
       "id": "gemini-cli",
@@ -234,7 +259,8 @@
         "mcp",
         "delegation",
         "compaction"
-      ]
+      ],
+      "usageSource": "hook-payload"
     }
   ]
 }
