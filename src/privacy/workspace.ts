@@ -59,13 +59,25 @@ const keySourceOf = (input: WorkspaceKeyInput): WorkspaceKeySource => {
   }
 };
 
+/**
+ * Drop trailing `/` and `\` without a regex: the path comes from hook payloads,
+ * and an anchored `[/\\]+$` backtracks quadratically on long separator runs.
+ */
+const trimTrailingSeparators = (value: string): string => {
+  let end = value.length;
+  while (end > 0 && (value[end - 1] === "/" || value[end - 1] === "\\")) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+};
+
 const keyMaterialOf = (input: WorkspaceKeyInput): string | undefined => {
   switch (input.kind) {
     case "git-remote":
       return canonicalizeGitRemote(input.remoteUrl);
     case "git-root":
     case "working-directory":
-      return input.absolutePath.replace(/[/\\]+$/, "");
+      return trimTrailingSeparators(input.absolutePath);
     case "explicit":
       return input.value;
     case "unknown":

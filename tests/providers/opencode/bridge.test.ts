@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -333,7 +334,8 @@ describe("opencode bridge: transport and entry points", () => {
   it("is plain ESM that Node can load without this repository's toolchain", () => {
     const result = spawnSync(
       process.execPath,
-      ["--input-type=module", "-e", `import("${path.resolve("integrations/opencode/otel-hook-bridge.js")}").then((m) => console.log(typeof m.default.setup))`],
+      ["--input-type=module", "-e", // A file URL, not a path: Windows ESM rejects a bare `C:\` specifier.
+        `import(${JSON.stringify(pathToFileURL(path.resolve("integrations/opencode/otel-hook-bridge.js")).href)}).then((m) => console.log(typeof m.default.setup))`],
       { encoding: "utf8" },
     );
     expect(result.stdout.trim()).toBe("function");
