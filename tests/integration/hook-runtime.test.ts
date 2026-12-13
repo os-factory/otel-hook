@@ -387,6 +387,7 @@ describe("hook runtime: bounded flush and containment", () => {
       "codex",
       "cursor",
       "gemini-cli",
+      "github-copilot",
       "opencode",
     ]);
   });

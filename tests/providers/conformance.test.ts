@@ -89,18 +89,32 @@ const adapterFor = (providerId: string): ProviderAdapter => {
 };
 
 /** Replay payloads through the full hook, exactly as the CLI does with `--provider`. */
-const replay = async (providerId: string, payloads: readonly unknown[]) => {
+const replay = async (providerId: string, samples: readonly { payload: unknown; eventHint?: string }[]) => {
   const harness = createTestHook({
     adapters: [adapterFor(providerId)],
     config: { detection: { minimumConfidence: "weak", allowedProviderIds: [providerId] } },
   });
   const outcomes = [];
-  for (const payload of payloads) {
-    outcomes.push(await harness.hook.ingest({ payload, transport: "hook-stdin", providerHint: providerId }));
+  for (const { payload, eventHint } of samples) {
+    outcomes.push(
+      await harness.hook.ingest({
+        payload,
+        transport: "hook-stdin",
+        providerHint: providerId,
+        ...(eventHint === undefined ? {} : { eventHint }),
+      }),
+    );
   }
   await harness.hook.flush();
   return { outcomes, events: harness.sink.events() };
 };
+
+const sampleInput = (sample: ConformanceSample) => ({
+  payload: sample.payload,
+  transport: "hook-stdin" as const,
+  environment: {},
+  ...(sample.eventHint === undefined ? {} : { eventHint: sample.eventHint }),
+});
 
 const selectedKits = (): readonly ProviderConformanceKit[] => {
   const only = process.env.CONFORMANCE_PROVIDER;
@@ -193,7 +207,7 @@ for (const kit of selectedKits()) {
           expect(read.claim).toBeUndefined();
           expect(read.rejection).toBeUndefined();
 
-          const { outcomes } = await replay(providerId, [payload]);
+          const { outcomes } = await replay(providerId, [{ payload }]);
           expect(outcomes[0]?.ok).toBe(true);
           const codes = outcomes[0]?.diagnostics.map((info) => info.code) ?? [];
           expect(codes).not.toContain("internal-error");
@@ -211,7 +225,7 @@ for (const kit of selectedKits()) {
         describe(sample.name, () => {
           it("is detected by its own adapter", () => {
             const detection = adapter.detect(
-              { payload: sample.payload, transport: "hook-stdin", environment: {} },
+              sampleInput(sample),
               context(),
             );
             expect(detection.providerId).toBe(providerId);
@@ -220,7 +234,7 @@ for (const kit of selectedKits()) {
 
           it("is never attributed to another provider", () => {
             const result = createDefaultProviderRegistry().detect(
-              { payload: sample.payload, transport: "hook-stdin", environment: {} },
+              sampleInput(sample),
               context(),
               { ...DEFAULT_CONFIG.detection, minimumConfidence: "weak", allowedProviderIds: [] },
             );
@@ -243,7 +257,7 @@ for (const kit of selectedKits()) {
           });
 
           it("replays cleanly, emitting only declared lifecycle events", async () => {
-            const { outcomes, events } = await replay(providerId, [sample.payload]);
+            const { outcomes, events } = await replay(providerId, [sample]);
             const codes = outcomes.flatMap((outcome) => outcome.diagnostics.map((info) => info.code));
             for (const code of codes) {
               expect(FORBIDDEN_DIAGNOSTICS.has(code), `diagnostic ${code}`).toBe(false);
@@ -254,8 +268,8 @@ for (const kit of selectedKits()) {
           });
 
           it("replays deterministically", async () => {
-            const first = await replay(providerId, [sample.payload]);
-            const second = await replay(providerId, [sample.payload]);
+            const first = await replay(providerId, [sample]);
+            const second = await replay(providerId, [sample]);
             expect(JSON.stringify(second.events)).toBe(JSON.stringify(first.events));
           });
         });
@@ -266,7 +280,7 @@ for (const kit of selectedKits()) {
         const covered = new Set(
           samples.map(
             (sample) =>
-              adapter.detect({ payload: sample.payload, transport: "hook-stdin", environment: {} }, ctx)
+              adapter.detect(sampleInput(sample), ctx)
                 .sourceEventName,
           ),
         );
@@ -286,7 +300,12 @@ for (const kit of selectedKits()) {
 
     describe("privacy", () => {
       it("never lets the probe's secret reach a canonical event", async () => {
-        const { outcomes, events } = await replay(providerId, [kit.privacyProbe.payload("ses-conformance-probe")]);
+        const { outcomes, events } = await replay(providerId, [
+          {
+            payload: kit.privacyProbe.payload("ses-conformance-probe"),
+            ...(kit.privacyProbe.eventHint === undefined ? {} : { eventHint: kit.privacyProbe.eventHint }),
+          },
+        ]);
         expect(events.length, "the probe must produce at least one event").toBeGreaterThan(0);
         expect(JSON.stringify(events)).not.toContain(kit.privacyProbe.secret);
         expect(JSON.stringify(outcomes.map((outcome) => outcome.diagnostics))).not.toContain(

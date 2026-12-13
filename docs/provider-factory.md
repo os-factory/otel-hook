@@ -15,6 +15,11 @@ adapter is held to. The agent-facing workflow is the
 | HAR stage | `provider-conformance` (quick tier) | The conformance suite as a named gate in `har env verify`; `PROVIDER=<id>` narrows it. |
 | Evidence record | `docs/providers/<id>.md` | The primary-source contract: version observed, invocation, events, fields, usage, detection, open questions. |
 
+For a protocol whose payload does not name its event (GitHub Copilot), samples
+and the privacy probe carry an `eventHint`: the suite passes it to detection and
+replay exactly as `otel-hook run --event <name>` does, and the e2e suite passes
+it as `--event`.
+
 The kit also feeds the CLI end-to-end suite: `tests/e2e/harness.ts` derives
 `PROVIDER_CASES` from every kit's privacy probe, so registering a provider puts
 it on the CLI-to-OTLP path automatically.

@@ -259,6 +259,54 @@
       "usageSource": "hook-payload"
     },
     {
+      "id": "github-copilot",
+      "title": "GitHub Copilot — VS Code agent, CLI, cloud agent (experimental)",
+      "agent": "GitHub Copilot — VS Code agent, CLI, cloud agent",
+      "version": "0.1.0",
+      "maturity": "experimental",
+      "promotionGates": [
+        "replay captured camelCase payloads from VS Code, Copilot CLI, and the cloud agent with zero validation/privacy diagnostics",
+        "confirm whether toolArgs arrives as an object or a JSON string (the reference types it unknown)",
+        "confirm a tool-call id exists or is absent; tool start/end are paired on a digest of tool name and arguments until then",
+        "decide whether agentStop, subagentStart/subagentStop, and errorOccurred can map to canonical events without inventing a model or a subagent id",
+        "find a way to observe model and token usage (hooks carry neither; native Copilot OTel does)"
+      ],
+      "lifecycleEvents": [
+        "session.start",
+        "session.end",
+        "prompt.submitted",
+        "tool.start",
+        "tool.end",
+        "compaction.performed"
+      ],
+      "usageTemporality": "delta",
+      "reportsCachedInput": false,
+      "reportsCacheCreation": false,
+      "cacheCreationAccounting": "not-reported",
+      "reportsReasoningOutput": false,
+      "reportsProviderTotal": false,
+      "reportsCost": false,
+      "emitsSubagentEvents": false,
+      "emitsCompactionEvents": true,
+      "requiresHookResponse": false,
+      "stdoutProtocol": "silent",
+      "deliveryIdentifier": "none",
+      "registrationSupported": false,
+      "registrationNote": "the .github/hooks/*.json document and its camelCase events are documented at docs.github.com/en/copilot/reference/hooks-reference, but every event needs its own command (--event <name>), which the shared planners do not model yet; copy integrations/github-copilot/otel-hook.json to .github/hooks/ instead (docs/providers/github-copilot.md)",
+      "registrationLocation": "unsupported",
+      "logSignals": [
+        "session",
+        "prompt",
+        "tool",
+        "shell",
+        "file-operation",
+        "mcp",
+        "delegation",
+        "compaction"
+      ],
+      "usageSource": "none"
+    },
+    {
       "id": "opencode",
       "title": "OpenCode (experimental)",
       "agent": "OpenCode",

@@ -1,0 +1,12 @@
+{
+  "sessionId": "ses-contract-copilot-0001",
+  "timestamp": 1765000005000,
+  "cwd": "/workspace/contract-repo",
+  "toolName": "grep",
+  "toolArgs": {
+    "pattern": "synthetic"
+  },
+  "agentId": "agent-contract-0001",
+  "agentType": "explore",
+  "parentAgentId": "agent-contract-root"
+}

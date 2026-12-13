@@ -131,6 +131,7 @@ describe("provider capability manifest", () => {
       "codex",
       "cursor",
       "gemini-cli",
+      "github-copilot",
       "opencode",
     ]);
 
@@ -159,6 +160,7 @@ describe("provider capability manifest", () => {
       codex: "opt-in-file-read",
       cursor: "hook-payload",
       "gemini-cli": "hook-payload",
+      "github-copilot": "none",
       opencode: "hook-payload",
     });
     expect(manifest.providers.find((provider) => provider.id === "claude-code")?.optInUsage).toEqual({

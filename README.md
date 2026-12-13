@@ -40,14 +40,15 @@ reports no cached tokens" and "this session used no cache" are indistinguishable
 in the data.
 
 <!-- capability-matrix:start -->
-| Provider id   | Agent              | Maturity     | stdout protocol | Usage temporality | Token usage                          | Registration                 |
-| ------------- | ------------------ | ------------ | --------------- | ----------------- | ------------------------------------ | ---------------------------- |
-| `antigravity` | Google Antigravity | experimental | provider JSON   | delta             | none                                 | `setup` (global and project) |
-| `claude-code` | Claude Code        | stable       | silent          | delta             | opt-in (`--claude-transcript-usage`) | `setup` (global and project) |
-| `codex`       | OpenAI Codex CLI   | stable       | silent          | cumulative[^1]    | opt-in (`--codex-rollout-usage`)     | `setup` (global and project) |
-| `cursor`      | Cursor             | stable       | provider JSON   | delta             | hook payload                         | `setup` (global and project) |
-| `gemini-cli`  | Gemini CLI         | stable       | silent          | cumulative        | hook payload                         | `setup` (global and project) |
-| `opencode`    | OpenCode           | experimental | silent          | delta             | hook payload                         | unsupported                  |
+| Provider id      | Agent                                            | Maturity     | stdout protocol | Usage temporality | Token usage                          | Registration                 |
+| ---------------- | ------------------------------------------------ | ------------ | --------------- | ----------------- | ------------------------------------ | ---------------------------- |
+| `antigravity`    | Google Antigravity                               | experimental | provider JSON   | delta             | none                                 | `setup` (global and project) |
+| `claude-code`    | Claude Code                                      | stable       | silent          | delta             | opt-in (`--claude-transcript-usage`) | `setup` (global and project) |
+| `codex`          | OpenAI Codex CLI                                 | stable       | silent          | cumulative[^1]    | opt-in (`--codex-rollout-usage`)     | `setup` (global and project) |
+| `cursor`         | Cursor                                           | stable       | provider JSON   | delta             | hook payload                         | `setup` (global and project) |
+| `gemini-cli`     | Gemini CLI                                       | stable       | silent          | cumulative        | hook payload                         | `setup` (global and project) |
+| `github-copilot` | GitHub Copilot — VS Code agent, CLI, cloud agent | experimental | silent          | delta             | none                                 | unsupported                  |
+| `opencode`       | OpenCode                                         | experimental | silent          | delta             | hook payload                         | unsupported                  |
 
 [^1]: OpenAI Codex CLI reports usage as cumulative over the **whole session**, not per turn:
     every usage-bearing hook stamps the running total.
@@ -76,6 +77,14 @@ request (with tokens and cost), and compaction to
 `cp "$(npm root -g)/@osfactory/otel-hook/integrations/opencode/otel-hook-bridge.js" .opencode/plugins/`.
 Set `OTEL_HOOK_OPENCODE_COMMAND` to add exporter flags. See
 [docs/providers/opencode.md](docs/providers/opencode.md).
+
+`github-copilot` is also registered as `experimental`. VS Code agent mode, the
+Copilot CLI, and the Copilot cloud agent share one hook runtime configured by
+`.github/hooks/*.json`. Its camelCase payloads do not name their event, so every
+registered command passes `--event <name>`: copy
+`integrations/github-copilot/otel-hook.json` from this package to
+`.github/hooks/`. The hooks carry no model or token usage. See
+[docs/providers/github-copilot.md](docs/providers/github-copilot.md).
 
 ## CLI
 
