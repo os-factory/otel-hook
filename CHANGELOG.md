@@ -1,3 +1,11 @@
+# [0.20.0](https://github.com/os-factory/otel-hook/compare/v0.19.0...v0.20.0) (2026-12-13)
+
+
+### Features
+
+* **github-copilot:** add an experimental GitHub Copilot provider and run --event ([#90](https://github.com/os-factory/otel-hook/issues/90)) ([7ebafa3](https://github.com/os-factory/otel-hook/commit/7ebafa379b6f30fd9b12b15bd3962db0af55d984))
+* **opencode:** add an experimental OpenCode provider with a V1+V2 bridge plugin ([#89](https://github.com/os-factory/otel-hook/issues/89)) ([b0bc4f6](https://github.com/os-factory/otel-hook/commit/b0bc4f6c6905d7e30163cc2576904bbd7cd384dc))
+
 # [0.19.0](https://github.com/os-factory/otel-hook/compare/v0.18.0...v0.19.0) (2026-12-12)
 
 
