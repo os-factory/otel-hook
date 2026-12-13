@@ -12,22 +12,9 @@
  * replays identically on any machine.
  */
 import type { CanonicalEvent } from "../../../src/model/events.js";
-import { createAntigravityAdapter } from "../../../src/providers/antigravity/adapter.js";
-import { createClaudeCodeAdapter } from "../../../src/providers/claude/adapter.js";
-import { createCodexAdapter } from "../../../src/providers/codex/adapter.js";
-import { createCursorAdapter } from "../../../src/providers/cursor/adapter.js";
-import { createGeminiCliAdapter } from "../../../src/providers/gemini/adapter.js";
-import type { ProviderAdapter } from "../../../src/providers/adapter.js";
+import { findProviderDescriptor } from "../../../src/providers/defaults.js";
 import type { HookIngestOutcome } from "../../../src/runtime/hook.js";
 import { createTestHook } from "../../../src/testing/index.js";
-
-const ADAPTER_FACTORIES: Readonly<Record<string, () => ProviderAdapter>> = Object.freeze({
-  "claude-code": createClaudeCodeAdapter,
-  cursor: createCursorAdapter,
-  codex: createCodexAdapter,
-  "gemini-cli": createGeminiCliAdapter,
-  antigravity: createAntigravityAdapter,
-});
 
 export type RealAdapterRun = {
   readonly events: readonly CanonicalEvent[];
@@ -49,7 +36,7 @@ export const runThroughRealAdapter = async (
   providerId: string,
   payloads: readonly unknown[],
 ): Promise<RealAdapterRun> => {
-  const factory = ADAPTER_FACTORIES[providerId];
+  const factory = findProviderDescriptor(providerId)?.createAdapter;
   if (factory === undefined) {
     throw new Error(`no real adapter registered for provider "${providerId}"`);
   }
