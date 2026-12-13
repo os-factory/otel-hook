@@ -7,6 +7,8 @@ import { CODEX_PROVIDER_ID } from "./codex/version.js";
 import { createCursorAdapter } from "./cursor/adapter.js";
 import { CURSOR_PROVIDER_ID } from "./cursor/payload.js";
 import { createGeminiCliAdapter, GEMINI_PROVIDER_ID } from "./gemini/adapter.js";
+import { createOpencodeAdapter, OPENCODE_PROVIDER_ID } from "./opencode/adapter.js";
+import { OPENCODE_PROMOTION_GATES, OPENCODE_PROVIDER_MATURITY } from "./opencode/maturity.js";
 import {
   describeAdapter,
   type AdapterDescription,
@@ -81,6 +83,13 @@ export const PROVIDER_DESCRIPTORS: readonly ProviderDescriptor[] = Object.freeze
     title: "Gemini CLI",
     createAdapter: (): ProviderAdapter => createGeminiCliAdapter(),
     promotionGates: Object.freeze([]),
+  }),
+  Object.freeze({
+    id: OPENCODE_PROVIDER_ID,
+    maturity: OPENCODE_PROVIDER_MATURITY,
+    title: "OpenCode (experimental)",
+    createAdapter: (): ProviderAdapter => createOpencodeAdapter(),
+    promotionGates: OPENCODE_PROMOTION_GATES,
   }),
 ]);
 

@@ -257,6 +257,56 @@
         "compaction"
       ],
       "usageSource": "hook-payload"
+    },
+    {
+      "id": "opencode",
+      "title": "OpenCode (experimental)",
+      "agent": "OpenCode",
+      "version": "0.1.0",
+      "maturity": "experimental",
+      "promotionGates": [
+        "run the bridge in a live OpenCode V1 (>=1.18.29) and V2 session and replay the captured envelopes with zero validation/privacy diagnostics",
+        "confirm the V2 session prompt hook's PromptInput.Prompt shape, which the bridge reads text from best-effort",
+        "confirm whether V2 ctx.event.subscribe() is scoped to the plugin's location or server-wide (affects which directory a session is attributed to)",
+        "decide whether child sessions (parentID) should become subagent.start/subagent.end instead of their own session.start",
+        "confirm V1 tool failures reach the bridge only through message.part.updated (tool.execute.after fires on success only)"
+      ],
+      "lifecycleEvents": [
+        "session.start",
+        "prompt.submitted",
+        "generation.end",
+        "tool.start",
+        "tool.end",
+        "compaction.performed"
+      ],
+      "usageTemporality": "delta",
+      "reportsCachedInput": true,
+      "reportsCacheCreation": true,
+      "cacheCreationAccounting": "included-in-input",
+      "reportsReasoningOutput": true,
+      "reportsProviderTotal": false,
+      "reportsCost": true,
+      "emitsSubagentEvents": false,
+      "emitsCompactionEvents": true,
+      "requiresHookResponse": false,
+      "stdoutProtocol": "silent",
+      "deliveryIdentifier": "partial",
+      "registrationSupported": false,
+      "registrationNote": "OpenCode has no hook document to merge into: neither V1 (1.19.6) nor V2 (2.5.1) runs command hooks, so telemetry flows through the bridge plugin, which is installed by copying integrations/opencode/otel-hook-bridge.js into an OpenCode plugins directory (docs/providers/opencode.md)",
+      "registrationLocation": "unsupported",
+      "logSignals": [
+        "session",
+        "prompt",
+        "response",
+        "reasoning",
+        "tool",
+        "shell",
+        "file-operation",
+        "mcp",
+        "delegation",
+        "compaction"
+      ],
+      "usageSource": "hook-payload"
     }
   ]
 }

@@ -1,0 +1,11 @@
+{
+  "fixture": "tool-ended-error-v1.json",
+  "sourceContract": "otel-hook/opencode bridge envelope v1 (integrations/opencode/otel-hook-bridge.js); fields copied from V1 message.part.updated ToolPart with state.status error {error, time.end} (packages/schema/src/v1/session.ts@v1.19.6); tool.execute.after does not fire on failure",
+  "provider": "opencode",
+  "providerVersionObserved": "1.19.6",
+  "capturedDate": "2026-12-12",
+  "author": "otel-hook opencode provider owner (agent)",
+  "sanitization": "Shape only. Every value is invented: ids are fabricated, prompt/tool text is placeholder, paths live under a fictional /workspace tree.",
+  "licenseBasis": "Original synthetic authorship: field names reproduce OpenCode's MIT-licensed plugin and event types, all values are this repository's own.",
+  "sha256": "c4e85bf3f8bb77e65cb30f717533b5a21bb00350daf2f7e756395bf8ed502541"
+}

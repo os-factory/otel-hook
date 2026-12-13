@@ -10,6 +10,7 @@ import { claudeCodeConformanceKit } from "../claude/conformance.kit.js";
 import { codexConformanceKit } from "../codex/conformance.kit.js";
 import { cursorConformanceKit } from "../cursor/conformance.kit.js";
 import { geminiCliConformanceKit } from "../gemini/conformance.kit.js";
+import { opencodeConformanceKit } from "../opencode/conformance.kit.js";
 import type { ProviderConformanceKit } from "./kit.js";
 
 export const CONFORMANCE_KITS: readonly ProviderConformanceKit[] = Object.freeze([
@@ -18,6 +19,7 @@ export const CONFORMANCE_KITS: readonly ProviderConformanceKit[] = Object.freeze
   codexConformanceKit,
   cursorConformanceKit,
   geminiCliConformanceKit,
+  opencodeConformanceKit,
 ]);
 
 export const findConformanceKit = (providerId: string): ProviderConformanceKit => {

@@ -47,6 +47,7 @@ in the data.
 | `codex`       | OpenAI Codex CLI   | stable       | silent          | cumulative[^1]    | opt-in (`--codex-rollout-usage`)     | `setup` (global and project) |
 | `cursor`      | Cursor             | stable       | provider JSON   | delta             | hook payload                         | `setup` (global and project) |
 | `gemini-cli`  | Gemini CLI         | stable       | silent          | cumulative        | hook payload                         | `setup` (global and project) |
+| `opencode`    | OpenCode           | experimental | silent          | delta             | hook payload                         | unsupported                  |
 
 [^1]: OpenAI Codex CLI reports usage as cumulative over the **whole session**, not per turn:
     every usage-bearing hook stamps the running total.
@@ -66,6 +67,15 @@ there is no captured transcript in this repository, and stdin does not separate
 `PreToolUse` from a `PostToolUse` that omits `error` (nor the invocation pair).
 Selecting it logs a warning to stderr, `providers` reports those gates, and
 `--no-experimental` excludes it entirely.
+
+`opencode` is also registered as `experimental`. OpenCode has no command hooks,
+only in-process plugins. Copy the bridge shipped in this package into an
+OpenCode plugins directory and it pipes each session, prompt, tool call, model
+request (with tokens and cost), and compaction to
+`otel-hook run --provider opencode`:
+`cp "$(npm root -g)/@osfactory/otel-hook/integrations/opencode/otel-hook-bridge.js" .opencode/plugins/`.
+Set `OTEL_HOOK_OPENCODE_COMMAND` to add exporter flags. See
+[docs/providers/opencode.md](docs/providers/opencode.md).
 
 ## CLI
 

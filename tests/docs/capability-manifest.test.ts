@@ -131,6 +131,7 @@ describe("provider capability manifest", () => {
       "codex",
       "cursor",
       "gemini-cli",
+      "opencode",
     ]);
 
     const cursor = manifest.providers.find((provider) => provider.id === "cursor");
@@ -158,6 +159,7 @@ describe("provider capability manifest", () => {
       codex: "opt-in-file-read",
       cursor: "hook-payload",
       "gemini-cli": "hook-payload",
+      opencode: "hook-payload",
     });
     expect(manifest.providers.find((provider) => provider.id === "claude-code")?.optInUsage).toEqual({
       setting: "providers.claudeCode.readTranscriptUsage",
@@ -171,7 +173,9 @@ describe("provider capability manifest", () => {
       expect(provider.logSignals).toEqual(
         logSignalsForLifecycleEvents(provider.lifecycleEvents as readonly CanonicalEventType[]),
       );
-      expect(provider.registrationSupported).toBe(true);
+      // A provider without a hook document (OpenCode's bridge plugin) says so
+      // rather than claiming a `setup` it cannot perform.
+      expect(provider.registrationSupported).toBe(provider.registrationLocation !== "unsupported");
     }
   });
 
