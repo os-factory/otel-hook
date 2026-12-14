@@ -61,6 +61,7 @@ import type {
   PayloadEnricher,
   ReadCursor,
   SessionContextReader,
+  SessionContextSegment,
   StateStore,
   TelemetrySink,
   TurnStartLedger,
@@ -1483,13 +1484,17 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
       // session lock like target resolution. Per event, most specific first: the
       // worktree context of its own target, of the session's directory, then the
       // session context (ADR 0009) — one bounded read of the file for this
-      // invocation's session; for a subagent event that is its parent's session,
-      // because events carry the invocation's session id, never the subagent's.
+      // invocation's session; events carry the invocation's session id, which for
+      // a subagent is its parent's. A subagent event also reads that subagent's
+      // own file, whose segment in force wins over its session's.
       // Always run, so an event can only ever carry the core's stamp.
-      const segments =
-        !suppress && batch.length > 0 && deps.sessionContext !== undefined
-          ? await readSessionContext(deps.sessionContext, detection.providerId, identity.sessionId)
-          : undefined;
+      const readsContext = !suppress && batch.length > 0 && deps.sessionContext !== undefined;
+      const [segments, subagentSegments] = readsContext
+        ? await Promise.all([
+            readSessionContext(deps.sessionContext, detection.providerId, identity.sessionId),
+            readSubagentContexts(deps.sessionContext, detection.providerId, identity.sessionId, batch),
+          ])
+        : [undefined, undefined];
       const home = await homeContext;
       // Per-request rules for generations: the request's own tool calls, then
       // the place its agent last wrote in, persisted beside the transcript
@@ -1504,6 +1509,7 @@ export const createOtelHook = (deps: OtelHookDependencies): OtelHook => {
           : undefined;
       batch = stampAttribution(batch, {
         ...(segments === undefined ? {} : { segments }),
+        ...(subagentSegments === undefined || subagentSegments.size === 0 ? {} : { subagentSegments }),
         ...(targetContexts === undefined ? {} : { targetContexts }),
         ...(home === undefined ? {} : { homeContext: home }),
         ...(generationPlan === undefined
@@ -1700,6 +1706,39 @@ const readSessionContext = async (
   } catch {
     return undefined;
   }
+};
+
+/** At most this many subagents' own context files are read per callback. */
+const MAX_SUBAGENT_CONTEXT_READS = 8;
+
+/**
+ * The own context of each subagent a batch's events were emitted inside, keyed
+ * by subagent id; a subagent with no file (or an unreadable one) is absent, and
+ * its events take their session's context. Fail-open like the session read.
+ */
+const readSubagentContexts = async (
+  reader: SessionContextReader,
+  providerId: string,
+  sessionId: string,
+  batch: readonly CanonicalEvent[],
+): Promise<ReadonlyMap<string, readonly SessionContextSegment[]>> => {
+  const ids = [
+    ...new Set(batch.flatMap((event) => (event.subagentId === undefined ? [] : [event.subagentId]))),
+  ].slice(0, MAX_SUBAGENT_CONTEXT_READS);
+  const out = new Map<string, readonly SessionContextSegment[]>();
+  await Promise.all(
+    ids.map(async (subagentId) => {
+      try {
+        const segments = await reader.read({ providerId, sessionId, subagentId });
+        if (segments !== undefined) {
+          out.set(subagentId, segments);
+        }
+      } catch {
+        // Fail-open: the subagent's events take their session's context.
+      }
+    }),
+  );
+  return out;
 };
 
 const buildErrorEvents = (

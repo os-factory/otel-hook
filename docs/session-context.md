@@ -57,6 +57,21 @@ The first three are the names HAR writes. The table is
 A session id that cannot be a file name (separators, `..`, a leading dot, more
 than 200 characters) is never looked up.
 
+### Subagents
+
+A subagent reports its parent's session id, so by default its events use its
+session's file. A harness that knows a subagent works elsewhere (it launched a
+slot of its own) can give that subagent its own file:
+
+```text
+<dir>/<agent-tool>/<session-id>/subagents/<subagent-id>.json
+```
+
+`<subagent-id>` is the provider's own subagent id, the one otel-hook exports as
+`otelhook.subagent.id` (Claude Code's `agent_id`). It follows the same file-name
+rule as a session id. The file has the same format, and may say
+`"subagentId"`; when it does, it must match the file name.
+
 ## File format (version 1)
 
 ```json
@@ -86,6 +101,9 @@ than 200 characters) is never looked up.
 - `reason` is for the writer and for people; otel-hook does not read it.
 - `agentTool` and `sessionId` are optional. When present, they must match the
   directory and file name the file was read from, or the file is ignored.
+- `subagentId` is optional and belongs in a subagent's own file only. A file at
+  a session's path that names a subagent, or a subagent's file that names
+  another one, is ignored.
 - Unknown extra fields are tolerated.
 
 The writer should replace the file atomically (write, then rename) and keep it
@@ -94,11 +112,14 @@ small; files over 256 KiB are ignored.
 ## What happens on each hook event
 
 1. The core (never a provider adapter, ADR 0003) reads the one file for the
-   invocation's session. A subagent's events belong to their parent session, so
-   they use the parent's file. One bounded read, 100 ms at most; never a scan.
+   invocation's session, and, for each subagent the callback's events were
+   emitted inside, that subagent's own file (at most 8 per callback). Each is
+   one bounded read, 100 ms at most; never a scan.
 2. For each canonical event, it picks the segment in force at the event's time:
    `from <= t` and (`to` is `null` or `t < to`). Should segments overlap, the
-   one that started last wins.
+   one that started last wins. A subagent's event takes the segment in force in
+   its own file first, and its session's only when its own has none (or there
+   is no own file).
 3. Its attributes are put on **every record** the event produces: spans, log
    records, and metric points.
 
@@ -193,7 +214,7 @@ For each record, most specific first:
 | --- | --- | --- |
 | Worktree context of the event's own target (a file the tool call named, or the directory its command ran in) | tool events | `tool-target` |
 | Worktree context of the session's directory (payload `cwd`) | `session.start`, `prompt.submitted`, tool events, generations | `session-home` |
-| Session context segment in force | every event | `session-context` |
+| Session context segment in force: the subagent's own file first, then the session's | every event | `session-context` |
 | Resource (`har.*`, `factory.*`, `vcs.*`) | every record | `resource` |
 
 Model-request generations (Claude Code with `readTranscriptUsage`, one
@@ -205,7 +226,7 @@ generation per request) name no worktree, so they take their own rules first:
 | The last worktree that declares work this agent *wrote* in (Write, Edit, MultiEdit, NotebookEdit) before the request. Reads never move it. A subagent's place spans its whole life — a request before its first write takes the place that write sets; a main thread's spans the current prompt | `agent-place` |
 | The session's directory | `session-home` |
 | The session context in force — or, when none is, a segment that opens later in the same turn (the prompt that created the work belongs to it) | `session-context` |
-| A subagent's request with none of the above takes the parent session's directory or context | `parent` |
+| A subagent's request with none of the above takes its own context's segment (`session-context`), else the parent session's directory or context | `parent` |
 
 The place is persisted per session and agent in the state store, beside the
 transcript cursor (`place:<session>:<main | agent-digest>`), as the screened

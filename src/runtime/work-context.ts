@@ -204,6 +204,11 @@ export const takesHomeContext = (event: CanonicalEvent): boolean =>
 export type StampAttributionInput = {
   /** Session context segments (ADR 0009), or `undefined` when none was read. */
   readonly segments?: readonly SessionContextSegment[];
+  /**
+   * Each subagent's own context segments, by subagent id. A subagent event
+   * takes its own segment in force before its session's.
+   */
+  readonly subagentSegments?: ReadonlyMap<string, readonly SessionContextSegment[]>;
   /** Worktree context of each targeted event's own resolved target. */
   readonly targetContexts?: ReadonlyMap<EventId, WorktreeContext>;
   /** Worktree context of the session's own directory (payload `cwd`). */
@@ -294,9 +299,10 @@ const segmentOpeningBy = (
  * Generations instead take, in order: `request-tools`, `agent-place`
  * (`planGenerationAttribution`), `session-home`, then `session-context` — which
  * for a generation with no segment in force falls forward to one that opens
- * later in the same turn. A subagent's generation that falls through to the
- * session's own home or context is labelled `parent`: it took its parent
- * session's answer.
+ * later in the same turn. A subagent event takes the segment in force in its
+ * own context file before its session's. A subagent's generation that falls
+ * through to the session's own home or context is labelled `parent`: it took
+ * its parent session's answer.
  *
  * The Resource is the last layer, applied at export (`profileAttributes`).
  */
@@ -329,6 +335,21 @@ export const stampAttribution = (
       }
     }
     const inherited = generation && event.subagentId !== undefined;
+    const inForce = (
+      segments: readonly SessionContextSegment[] | undefined,
+    ): SessionContextSegment | undefined =>
+      segments === undefined
+        ? undefined
+        : (segmentInForce(segments, at) ??
+          (generation && input.turnEndMillis !== undefined
+            ? segmentOpeningBy(segments, at, input.turnEndMillis)
+            : undefined));
+    // A subagent's own context first: a slot it launched is its own, not its
+    // session's. Without one in force it takes its session's, as before.
+    const own =
+      event.subagentId === undefined
+        ? undefined
+        : inForce(input.subagentSegments?.get(event.subagentId));
     if (
       isTargetedEvent(event) &&
       event.target !== undefined &&
@@ -346,19 +367,18 @@ export const stampAttribution = (
       (isTargetedEvent(event) && event.target?.source === "session-cwd"
         ? input.targetContexts?.get(event.eventId)
         : undefined);
+    // A subagent's generation has no directory of its own: its own context
+    // comes before the session's directory it would otherwise inherit.
+    if (inherited && own !== undefined) {
+      layers.push({ source: "session-context", attributes: own.attributes });
+    }
     if (home !== undefined && takesHomeContext(event)) {
       layers.push({
         source: inherited ? "parent" : "session-home",
         attributes: home.attributes,
       });
     }
-    const segment =
-      input.segments === undefined
-        ? undefined
-        : (segmentInForce(input.segments, at) ??
-          (generation && input.turnEndMillis !== undefined
-            ? segmentOpeningBy(input.segments, at, input.turnEndMillis)
-            : undefined));
+    const segment = inherited && own !== undefined ? undefined : (own ?? inForce(input.segments));
     if (segment !== undefined) {
       layers.push({
         source: inherited ? "parent" : "session-context",

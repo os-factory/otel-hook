@@ -90,6 +90,30 @@ export const sessionContextFilePath = (
 };
 
 /**
+ * Where the context of one subagent of a session lives
+ * (`<dir>/<agent-tool>/<session-id>/subagents/<subagent-id>.json`), or
+ * `undefined` when either id cannot be a file name or the provider has no
+ * agent-tool directory.
+ */
+export const subagentContextFilePath = (
+  dir: string,
+  providerId: string,
+  sessionId: string,
+  subagentId: string,
+): string | undefined => {
+  const tool = sessionContextAgentTool(providerId);
+  if (
+    tool === undefined ||
+    !isSessionContextFileName(sessionId) ||
+    !isSessionContextFileName(subagentId) ||
+    !path.isAbsolute(dir)
+  ) {
+    return undefined;
+  }
+  return path.join(dir, tool, sessionId, "subagents", `${subagentId}.json`);
+};
+
+/**
  * Keys a context may never set, whatever it says.
  *
  * - `factory.local.*`: the Factory Commits telemetry profile defines it as
@@ -179,6 +203,8 @@ const sessionContextFileSchema = z.object({
   version: z.literal(SESSION_CONTEXT_FILE_VERSION),
   agentTool: z.string().max(64).optional(),
   sessionId: z.string().max(256).optional(),
+  /** Set in a subagent's own file only. */
+  subagentId: z.string().max(256).optional(),
   segments: z.array(segmentSchema).max(MAX_SESSION_CONTEXT_SEGMENTS),
 });
 
@@ -191,7 +217,7 @@ const sessionContextFileSchema = z.object({
  */
 export const parseSessionContextFile = (
   value: unknown,
-  expected?: { readonly agentTool?: string; readonly sessionId?: string },
+  expected?: { readonly agentTool?: string; readonly sessionId?: string; readonly subagentId?: string },
 ): readonly SessionContextSegment[] | undefined => {
   const parsed = sessionContextFileSchema.safeParse(value);
   if (!parsed.success) {
@@ -200,7 +226,9 @@ export const parseSessionContextFile = (
   const file = parsed.data;
   if (
     (expected?.agentTool !== undefined && file.agentTool !== undefined && file.agentTool !== expected.agentTool) ||
-    (expected?.sessionId !== undefined && file.sessionId !== undefined && file.sessionId !== expected.sessionId)
+    (expected?.sessionId !== undefined && file.sessionId !== undefined && file.sessionId !== expected.sessionId) ||
+    // A subagent's file never stands for its session, nor for another subagent.
+    (file.subagentId !== undefined && file.subagentId !== expected?.subagentId)
   ) {
     return undefined;
   }
@@ -307,8 +335,12 @@ export const createDirectorySessionContextReader = (
   const readOnce = async (
     providerId: string,
     sessionId: string,
+    subagentId: string | undefined,
   ): Promise<readonly SessionContextSegment[] | undefined> => {
-    const file = sessionContextFilePath(options.dir, providerId, sessionId);
+    const file =
+      subagentId === undefined
+        ? sessionContextFilePath(options.dir, providerId, sessionId)
+        : subagentContextFilePath(options.dir, providerId, sessionId, subagentId);
     if (file === undefined) {
       return undefined;
     }
@@ -326,6 +358,7 @@ export const createDirectorySessionContextReader = (
     return parseSessionContextFile(decoded, {
       ...(agentTool === undefined ? {} : { agentTool }),
       sessionId,
+      ...(subagentId === undefined ? {} : { subagentId }),
     });
   };
 
@@ -338,7 +371,7 @@ export const createDirectorySessionContextReader = (
       });
       try {
         return await Promise.race([
-          readOnce(request.providerId, request.sessionId).catch(() => undefined),
+          readOnce(request.providerId, request.sessionId, request.subagentId).catch(() => undefined),
           timeout,
         ]);
       } finally {
