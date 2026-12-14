@@ -1,3 +1,10 @@
+# [0.21.0](https://github.com/os-factory/otel-hook/compare/v0.20.0...v0.21.0) (2026-12-14)
+
+
+### Features
+
+* **session-context:** a subagent's own context file wins over its session's ([#92](https://github.com/os-factory/otel-hook/issues/92)) ([c686aa4](https://github.com/os-factory/otel-hook/commit/c686aa4ad9a027f6f096178fbc7d5e4f7dad3e3f))
+
 # [0.20.0](https://github.com/os-factory/otel-hook/compare/v0.19.0...v0.20.0) (2026-12-13)
 
 
