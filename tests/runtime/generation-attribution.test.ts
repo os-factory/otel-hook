@@ -124,20 +124,26 @@ const request = (
   });
 };
 
+/** The session's segments; a subagent has its own only when listed. */
 const reader = (
   segments: readonly SessionContextSegment[] | undefined,
+  subagents: Readonly<Record<string, readonly SessionContextSegment[]>> = {},
 ): SessionContextReader => ({
-  read: () => Promise.resolve(segments),
+  read: (request) =>
+    Promise.resolve(request.subagentId === undefined ? segments : subagents[request.subagentId]),
 });
 
-const harnessFor = (segments?: readonly SessionContextSegment[]) =>
+const harnessFor = (
+  segments?: readonly SessionContextSegment[],
+  subagents?: Readonly<Record<string, readonly SessionContextSegment[]>>,
+) =>
   createTestHook({
     adapters: [createClaudeCodeAdapter()],
     startMillis: NOW,
     worktreeLocator: createFilesystemWorktreeLocator(),
     targetResolutionBudgetMillis: 2_000,
     payloadEnrichers: [createClaudeTranscriptUsageEnricher()],
-    sessionContext: reader(segments),
+    sessionContext: reader(segments, subagents),
   });
 
 const newTranscript = async (name: string): Promise<string> => {
@@ -491,6 +497,22 @@ describe("generation attribution per model request", () => {
     const [generation] = requestGenerations(harness.sink.events());
     expect(generation?.attributionSource).toBe("parent");
     expect(attemptOf(generation)).toBe("attempt-session");
+  });
+
+  it("a subagent with a context of its own (it launched a slot) takes it, not its parent's", async () => {
+    const harness = harnessFor([{ from: 0, to: null, attributes: ATTEMPT_S }], {
+      "subagent-1": [{ from: 0, to: null, attributes: ATTEMPT_B }],
+    });
+    const transcript = await newTranscript("parent-own");
+    const agentTranscript = await newTranscript("agent-own");
+    const thread = { sessionId: "ses-parent-own", agentId: "subagent-1", cwd: main };
+    // Shell-only work: no file tool calls to place the requests by.
+    await appendFile(agentTranscript, request(30, [], thread) + "\n");
+    await ingest(harness, subagentStop("ses-parent-own", transcript, agentTranscript));
+    const [generation] = requestGenerations(harness.sink.events());
+    expect(generation?.subagentId).toBe("subagent-1");
+    expect(generation?.attributionSource).toBe("session-context");
+    expect(attemptOf(generation)).toBe("attempt-b");
   });
 
   it("a background subagent with its own session, started inside a slot, takes the slot", async () => {

@@ -26,6 +26,7 @@ import {
   SESSION_CONTEXT_AGENT_TOOLS,
   sessionContextFilePath,
   stampSessionContext,
+  subagentContextFilePath,
 } from "../../src/runtime/session-context.js";
 import { agreedContextAttributes, resourceWithContext } from "../../src/telemetry/exporter-resource.js";
 import { canonicalEventsToLogRecords } from "../../src/telemetry/log-records.js";
@@ -138,6 +139,16 @@ describe("sessionContextFilePath", () => {
     expect(sessionContextFilePath("/ctx", "fixture", "ses-1")).toBeUndefined();
     expect(sessionContextFilePath("relative/ctx", "codex", "ses-1")).toBeUndefined();
   });
+
+  it("puts a subagent's own file under its session's subagents directory, from safe ids only", () => {
+    expect(subagentContextFilePath("/ctx", "claude-code", "8f0c-1", "a93e3")).toBe(
+      path.join("/ctx", "claude_code", "8f0c-1", "subagents", "a93e3.json"),
+    );
+    for (const subagentId of ["../escape", "a/b", "..", ".hidden", ""]) {
+      expect(subagentContextFilePath("/ctx", "claude-code", "8f0c-1", subagentId)).toBeUndefined();
+    }
+    expect(subagentContextFilePath("/ctx", "claude-code", "../x", "a93e3")).toBeUndefined();
+  });
 });
 
 describe("createDirectorySessionContextReader", () => {
@@ -163,6 +174,28 @@ describe("createDirectorySessionContextReader", () => {
     expect(segments).toHaveLength(2);
   });
 
+  it("reads a subagent's own file only when asked for that subagent", async () => {
+    const root = await writeContext("claude_code", "ses-ctx-1", JSON.stringify(twoSegments));
+    await mkdir(path.join(root, "claude_code", "ses-ctx-1", "subagents"), { recursive: true });
+    const own = file([{ from: "2026-11-25T10:30:00.000Z", to: null, reason: "launch", attributes: { "factory.attempt.id": "attempt-s" } }], {
+      subagentId: "sub-1",
+    });
+    await writeFile(path.join(root, "claude_code", "ses-ctx-1", "subagents", "sub-1.json"), JSON.stringify(own), "utf8");
+    // A file that names another subagent than its file name applies to nobody.
+    await writeFile(
+      path.join(root, "claude_code", "ses-ctx-1", "subagents", "sub-2.json"),
+      JSON.stringify({ ...own, subagentId: "sub-1" }),
+      "utf8",
+    );
+    const reader = createDirectorySessionContextReader({ dir: root });
+    const sub = await reader.read({ providerId: "claude-code", sessionId: "ses-ctx-1", subagentId: "sub-1" });
+    expect(sub?.map((segment) => segment.attributes["factory.attempt.id"])).toEqual(["attempt-s"]);
+    await expect(reader.read({ providerId: "claude-code", sessionId: "ses-ctx-1", subagentId: "sub-2" })).resolves.toBeUndefined();
+    await expect(reader.read({ providerId: "claude-code", sessionId: "ses-ctx-1", subagentId: "sub-3" })).resolves.toBeUndefined();
+    // The session's own file is unchanged by its subagents'.
+    await expect(reader.read({ providerId: "claude-code", sessionId: "ses-ctx-1" })).resolves.toHaveLength(2);
+  });
+
   it("is a no-op for a missing, unparsable, wrong-version, oversized or misplaced file", async () => {
     const root = await writeContext("claude_code", "broken", "{ not json");
     await writeContext("claude_code", "v2", JSON.stringify({ ...twoSegments, sessionId: "v2", version: 2 }));
@@ -175,6 +208,9 @@ describe("createDirectorySessionContextReader", () => {
       await expect(reader.read({ providerId: "claude-code", sessionId })).resolves.toBeUndefined();
     }
     await expect(reader.read({ providerId: "codex", sessionId: "ses-ctx-1" })).resolves.toBeUndefined();
+    // A subagent's file at a session's path stands for nobody.
+    await writeContext("claude_code", "sub-at-session-path", JSON.stringify({ ...twoSegments, sessionId: "sub-at-session-path", subagentId: "a1" }));
+    await expect(reader.read({ providerId: "claude-code", sessionId: "sub-at-session-path" })).resolves.toBeUndefined();
     await expect(
       createDirectorySessionContextReader({ dir: path.join(root, "nowhere") }).read({
         providerId: "claude-code",
@@ -331,6 +367,84 @@ describe("the core stamping step", () => {
     return { reader, requests };
   };
   const inForce = [{ from: 0, to: null, attributes: { "factory.attempt.id": "attempt-a" } }];
+  const subagentToolEvent = (agentId: string) => ({
+    transport: "hook-stdin" as const,
+    providerHint: "claude-code",
+    payload: {
+      hook_event_name: "PreToolUse",
+      session_id: "parent-session-1",
+      agent_id: agentId,
+      agent_type: "general-purpose",
+      transcript_path: "/tmp/synthetic/transcript.jsonl",
+      cwd: "/tmp/synthetic",
+      tool_name: "Bash",
+      tool_use_id: `toolu_synthetic_${agentId}`,
+      tool_input: { command: "npm test" },
+    },
+  });
+  /** A reader with one file for the session and one per listed subagent. */
+  const filesReader = (subagents: Record<string, readonly SessionContextSegment[]>) => {
+    const requests: SessionContextRequest[] = [];
+    const reader: SessionContextReader = {
+      read: (request) => {
+        requests.push(request);
+        return Promise.resolve(request.subagentId === undefined ? inForce : subagents[request.subagentId]);
+      },
+    };
+    return { reader, requests };
+  };
+
+  it("stamps a subagent's event from its own context, and its session's events from the session's", async () => {
+    const { reader, requests } = filesReader({
+      "sub-a": [{ from: 0, to: null, attributes: { "factory.attempt.id": "attempt-sub-a", "factory.slot.id": "1" } }],
+      "sub-b": [{ from: 0, to: null, attributes: { "factory.attempt.id": "attempt-sub-b", "factory.slot.id": "2" } }],
+    });
+    const harness = createTestHook({ adapters: [createClaudeCodeAdapter()], sessionContext: reader });
+    await harness.hook.ingest(subagentToolEvent("sub-a"));
+    await harness.hook.ingest(subagentToolEvent("sub-b"));
+    await harness.hook.ingest({
+      transport: "hook-stdin",
+      providerHint: "claude-code",
+      payload: {
+        hook_event_name: "UserPromptSubmit",
+        session_id: "parent-session-1",
+        transcript_path: "/tmp/synthetic/transcript.jsonl",
+        cwd: "/tmp/synthetic",
+        prompt: "next",
+      },
+    });
+    expect(requests).toEqual([
+      { providerId: "claude-code", sessionId: "parent-session-1" },
+      { providerId: "claude-code", sessionId: "parent-session-1", subagentId: "sub-a" },
+      { providerId: "claude-code", sessionId: "parent-session-1" },
+      { providerId: "claude-code", sessionId: "parent-session-1", subagentId: "sub-b" },
+      { providerId: "claude-code", sessionId: "parent-session-1" },
+    ]);
+    const events = harness.sink.events();
+    const attemptOf = (event: CanonicalEvent) => event.contextAttributes?.["factory.attempt.id"];
+    expect(events.filter((event) => event.subagentId === "sub-a").map(attemptOf)).toEqual(
+      expect.arrayContaining(["attempt-sub-a"]),
+    );
+    expect(events.filter((event) => event.subagentId === "sub-a").every((e) => attemptOf(e) === "attempt-sub-a")).toBe(true);
+    expect(events.filter((event) => event.subagentId === "sub-b").every((e) => attemptOf(e) === "attempt-sub-b")).toBe(true);
+    const own = events.filter((event) => event.subagentId === undefined);
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.every((event) => attemptOf(event) === "attempt-a")).toBe(true);
+    expect(
+      events.filter((event) => event.subagentId !== undefined).every((event) => event.attributionSource === "session-context"),
+    ).toBe(true);
+  });
+
+  it("gives a subagent its session's context while its own file has no segment in force", async () => {
+    const { reader } = filesReader({
+      "sub-a": [{ from: 0, to: 1, attributes: { "factory.attempt.id": "attempt-ended" } }],
+    });
+    const harness = createTestHook({ adapters: [createClaudeCodeAdapter()], sessionContext: reader });
+    await harness.hook.ingest(subagentToolEvent("sub-a"));
+    const events = harness.sink.events();
+    expect(events.length).toBeGreaterThan(0);
+    expect(events.every((event) => event.contextAttributes?.["factory.attempt.id"] === "attempt-a")).toBe(true);
+  });
 
   it("reads the parent session's context for a subagent event and stamps it", async () => {
     const { reader, requests } = recordingReader(inForce);
@@ -351,7 +465,11 @@ describe("the core stamping step", () => {
       },
     });
     expect(outcome.attribution).toBe("attributed");
-    expect(requests).toEqual([{ providerId: "claude-code", sessionId: "parent-session-1" }]);
+    // The subagent's own file is asked for too; this reader has none for it.
+    expect(requests).toEqual([
+      { providerId: "claude-code", sessionId: "parent-session-1" },
+      { providerId: "claude-code", sessionId: "parent-session-1", subagentId: "subagent-7" },
+    ]);
     const events = harness.sink.events();
     expect(events.length).toBeGreaterThan(0);
     for (const event of events) {

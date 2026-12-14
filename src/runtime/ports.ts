@@ -399,6 +399,12 @@ export type SessionContextRequest = {
    * for a subagent event is its parent's — never the subagent's own id.
    */
   readonly sessionId: string;
+  /**
+   * Set to read one subagent's own context instead of its session's
+   * (`<agent-tool>/<session-id>/subagents/<subagent-id>.json`): the provider's
+   * own subagent id, as events carry it in `subagentId`.
+   */
+  readonly subagentId?: string;
 };
 
 /**
