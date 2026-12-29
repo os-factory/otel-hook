@@ -52,6 +52,10 @@ const ttlSplitTotal = (raw: ClaudeUsage): number | undefined => {
   return (split.ephemeral_5m_input_tokens ?? 0) + (split.ephemeral_1h_input_tokens ?? 0);
 };
 
+/** A reported 1-hour subset is usable for pricing only if the breakdown reconciles. */
+export const cacheCreation1hOf = (raw: ClaudeUsage, total: number): number | undefined =>
+  ttlSplitTotal(raw) === total ? raw.cache_creation?.ephemeral_1h_input_tokens : undefined;
+
 /**
  * Settle on one cache-creation figure from the two places it can be stated.
  *

@@ -111,6 +111,15 @@ tokens. The adapter therefore:
 It never adds them. Adding a breakdown to its own total is the archetypal
 double-count, and it would double the cache-write cost of every cached turn.
 
+Generation spans and response logs expose the reported 1-hour subset as
+`otelhook.usage.cache_creation.ephemeral_1h.input_tokens` (issue #85).
+Subtract it from `gen_ai.usage.cache_creation.input_tokens` to get the
+5-minute writes. A reported zero is preserved. If the split is missing or
+disagrees with the total, the attribute is absent and consumers can retain
+their previous pricing. A merged generation reports the subset only when
+every request with writes has a reconciled split. The token metric still
+counts each write once.
+
 ## Finding 4: `iterations[]` is a breakdown too
 
 `usage.iterations[]` carries per-iteration `input_tokens`, `output_tokens`,

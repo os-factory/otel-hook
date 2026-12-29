@@ -23,11 +23,11 @@ import {
   ATTR_OTELHOOK_PROMPT_ID,
   exportIdentityAttributes,
   generationOwnerAttributes,
+  generationUsageDetails,
   targetAttributes,
   usageTemporalityAttributes,
 } from "./export-identity.js";
 import {
-  ATTR_OTELHOOK_USAGE_PARTIAL,
   canonicalEventTraceIdentities,
   DEFAULT_INSTRUMENTATION_SCOPE,
   type SpanCorrelation,
@@ -442,9 +442,7 @@ const eventAttributes = (event: CanonicalEvent): Attributes => {
         ...generationOwnerAttributes(event),
         ...(event.stopReason === undefined ? {} : { [ATTR_OTELHOOK_STOP_REASON]: event.stopReason }),
         ...usageAttributes(event.usage),
-        ...(event.usage === undefined || event.usagePartial === undefined
-          ? {}
-          : { [ATTR_OTELHOOK_USAGE_PARTIAL]: event.usagePartial }),
+        ...generationUsageDetails(event),
       };
     case "tool.start":
       return {

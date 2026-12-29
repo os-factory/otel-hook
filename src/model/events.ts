@@ -204,6 +204,8 @@ export const generationEndEventSchema = event({
    * without `usage`.
    */
   usagePartial: z.boolean().optional(),
+  /** Tokens in usage.cacheCreationInputTokens written with a 1-hour TTL, when reported. */
+  cacheCreation1hInputTokens: tokenCountSchema.optional(),
   cost: costFactsSchema.optional(),
   outputContent: contentFactsSchema.optional(),
 });

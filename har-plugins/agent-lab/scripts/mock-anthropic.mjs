@@ -110,15 +110,17 @@ const substitute = (value, vars) => {
   return value;
 };
 
-/** The four counters plus the TTL split the API sends with them (all 5-minute writes here). */
+/** Exercise both write prices without changing the scripted total. */
+const cacheSplit = (total) => ({
+  ephemeral_5m_input_tokens: Math.ceil(total / 2),
+  ephemeral_1h_input_tokens: Math.floor(total / 2),
+});
+
 const usagePayload = (usage, outputTokens) => ({
   input_tokens: usage.input_tokens,
   cache_creation_input_tokens: usage.cache_creation_input_tokens,
   cache_read_input_tokens: usage.cache_read_input_tokens,
-  cache_creation: {
-    ephemeral_5m_input_tokens: usage.cache_creation_input_tokens,
-    ephemeral_1h_input_tokens: 0,
-  },
+  cache_creation: cacheSplit(usage.cache_creation_input_tokens),
   output_tokens: outputTokens,
   service_tier: "standard",
 });
@@ -303,6 +305,7 @@ export const startMockServer = async (options) => {
           output_tokens: usage.output_tokens,
           cache_read_input_tokens: usage.cache_read_input_tokens,
           cache_creation_input_tokens: usage.cache_creation_input_tokens,
+          cache_creation: cacheSplit(usage.cache_creation_input_tokens),
         },
         blocks: blocks.map((block) => (block.type === "tool_use" ? `tool_use:${block.name}` : "text")),
         hadToolResult: hasToolResult(messages),
@@ -404,6 +407,7 @@ export const startMockServer = async (options) => {
         usage: {
           input_tokens: usage.input_tokens,
           cache_creation_input_tokens: usage.cache_creation_input_tokens,
+          cache_creation: cacheSplit(usage.cache_creation_input_tokens),
           cache_read_input_tokens: usage.cache_read_input_tokens,
           output_tokens: usage.output_tokens,
         },

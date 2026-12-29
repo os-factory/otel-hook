@@ -7,6 +7,7 @@ import {
   ATTR_FACTORY_ATTEMPT_ID,
   ATTR_GEN_AI_CONVERSATION_ID,
   ATTR_OTELHOOK_ATTRIBUTION_SOURCE,
+  ATTR_OTELHOOK_CACHE_CREATION_1H_INPUT_TOKENS,
   ATTR_OTELHOOK_INVOCATION_ID,
   ATTR_OTELHOOK_PROMPT_ID,
   ATTR_OTELHOOK_PROVIDER_ID,
@@ -18,6 +19,7 @@ import {
   ATTR_OTELHOOK_TARGET_SOURCE,
   ATTR_OTELHOOK_TARGET_WORKSPACE_ID,
   ATTR_OTELHOOK_TARGET_WORKTREE_KIND,
+  ATTR_OTELHOOK_USAGE_PARTIAL,
   ATTR_OTELHOOK_USAGE_TEMPORALITY,
   ATTR_OTELHOOK_WORKSPACE_ID,
   ATTR_PARENT_SPAN_ID,
@@ -64,6 +66,20 @@ export const generationOwnerAttributes = (event: CanonicalEvent): Attributes =>
         ...(event.subagentType === undefined ? {} : { [ATTR_OTELHOOK_SUBAGENT_TYPE]: event.subagentType }),
       }
     : {};
+
+/** Generation-only details shared by spans and log records. */
+export const generationUsageDetails = (event: CanonicalEvent | undefined): Attributes => {
+  if (event?.type !== "generation.end" || event.usage === undefined) {
+    return {};
+  }
+  const hourly = event.cacheCreation1hInputTokens;
+  return {
+    ...(event.usagePartial === undefined ? {} : { [ATTR_OTELHOOK_USAGE_PARTIAL]: event.usagePartial }),
+    ...(hourly === undefined || hourly > event.usage.cacheCreationInputTokens
+      ? {}
+      : { [ATTR_OTELHOOK_CACHE_CREATION_1H_INPUT_TOKENS]: hourly }),
+  };
+};
 
 /** Target attributes for a targeted event; empty when the core resolved none. */
 export const targetAttributes = (event: CanonicalEvent): Attributes => {

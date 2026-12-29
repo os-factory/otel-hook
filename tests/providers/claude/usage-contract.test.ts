@@ -130,6 +130,7 @@ describe("Claude Code usage contract: where every counter lives", () => {
     expect(usage?.cachedInputTokens).toBe(713_000);
     expect(usage?.inputTokens).toBe(713_002);
     expect(usage?.cacheCreationInputTokens).toBe(0);
+    expect(events.find((event) => event.type === "generation.end")?.cacheCreation1hInputTokens).toBe(0);
   });
 });
 
@@ -140,6 +141,7 @@ describe("Claude Code usage contract: breakdowns are reconciled, never added", (
     );
     const usage = usageOf(events, "generation.end");
 
+    expect(events.find((event) => event.type === "generation.end")?.cacheCreation1hInputTokens).toBe(6_000);
     // 1,400 + 6,000 == 7,400. Added, cache creation would read 14,800.
     expect(usage?.cacheCreationInputTokens).toBe(7_400);
     // An agreeing breakdown is not worth a word.
@@ -151,6 +153,7 @@ describe("Claude Code usage contract: breakdowns are reconciled, never added", (
     const { events } = await replay(await loadFixture("stop-usage-ttl-split-only.json"));
     const usage = usageOf(events, "generation.end");
 
+    expect(events.find((event) => event.type === "generation.end")?.cacheCreation1hInputTokens).toBe(2_100);
     // 900 + 2,100, rather than defaulting to zero and losing the write cost.
     expect(usage?.cacheCreationInputTokens).toBe(3_000);
     expect(usage?.inputTokens).toBe(11 + 24_000 + 3_000);
@@ -183,6 +186,7 @@ describe("Claude Code usage contract: breakdowns are reconciled, never added", (
     });
     const usage = usageOf(events, "generation.end");
 
+    expect(events.find((event) => event.type === "generation.end")?.cacheCreation1hInputTokens).toBeUndefined();
     // The explicit counter wins; the disagreeing breakdown is never added.
     expect(usage?.cacheCreationInputTokens).toBe(7_400);
     expect(usage?.inputTokens).toBe(3 + 100 + 7_400);

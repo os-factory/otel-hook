@@ -438,6 +438,7 @@ describe("otel-hook run: Claude print Stop trajectory for Mission Control", () =
         output_tokens: 20,
         cache_read_input_tokens: 40,
         cache_creation_input_tokens: 5,
+        cache_creation: { ephemeral_5m_input_tokens: 2, ephemeral_1h_input_tokens: 3 },
       },
     };
 
@@ -480,6 +481,7 @@ describe("otel-hook run: Claude print Stop trajectory for Mission Control", () =
     expect(response?.attributes["gen_ai.usage.output_tokens"]).toBe(20);
     expect(response?.attributes["gen_ai.usage.cache_read.input_tokens"]).toBe(40);
     expect(response?.attributes["gen_ai.usage.cache_creation.input_tokens"]).toBe(5);
+    expect(response?.attributes["otelhook.usage.cache_creation.ephemeral_1h.input_tokens"]).toBe(3);
     expect(response?.attributes["session.id"]).toBe("har-e2e-print-session");
     expect(response?.attributes["otelhook.session.id"]).toBe("ses-claude-print-uuid");
     expect(response?.attributes["gen_ai.conversation.id"]).toBe("ses-claude-print-uuid");

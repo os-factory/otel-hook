@@ -99,7 +99,7 @@ const record = (at: number, body: Record<string, unknown>): string =>
 const assistant = (
   at: number,
   id: string,
-  usage: Record<string, number>,
+  usage: Record<string, unknown>,
 ): string =>
   record(at, {
     type: "assistant",
@@ -186,6 +186,7 @@ describe("Claude Code usage per model request (issue #82)", () => {
           input_tokens: 20,
           output_tokens: 60,
           cache_creation_input_tokens: 300,
+          cache_creation: { ephemeral_5m_input_tokens: 80, ephemeral_1h_input_tokens: 220 },
         }),
         toolResult(RUN_FINISHED_AT + seconds(60)),
         // Request 3: after the run, before the stop.
@@ -233,6 +234,10 @@ describe("Claude Code usage per model request (issue #82)", () => {
     expect(
       byEnd.map((span) => span.attributes["gen_ai.usage.output_tokens"]),
     ).toEqual([50, 60, 70]);
+    const oneHour = "otelhook.usage.cache_creation.ephemeral_1h.input_tokens";
+    expect(byEnd.map((span) => span.attributes[oneHour])).toEqual([undefined, 220, undefined]);
+    expect(byEnd[1]?.attributes["gen_ai.usage.cache_creation.input_tokens"]).toBe(300);
+    expect(turn[0]?.attributes[oneHour]).toBeUndefined();
     for (const span of byEnd) {
       expect(span.attributes["otelhook.usage.temporality"]).toBe("delta");
       expect(span.attributes["otelhook.usage.partial"]).toBe(false);

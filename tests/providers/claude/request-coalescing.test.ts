@@ -12,6 +12,26 @@ const request = (index: number, model = "m-1"): ClaudeUsageRequest => ({
 });
 
 describe("coalesceUsageRequests (issue #82)", () => {
+  it("keeps an exact TTL split across merged writes and omits an incomplete split", () => {
+    const base = { input_tokens: 1, output_tokens: 2 };
+    const mixed = {
+      ...base,
+      cache_creation_input_tokens: 7,
+      cache_creation: { ephemeral_5m_input_tokens: 3, ephemeral_1h_input_tokens: 4 },
+    };
+    const hourly = { ...base, cache_creation: { ephemeral_1h_input_tokens: 6 } };
+    const merged = coalesceUsageRequests([{ usage: mixed }, { usage: base }, { usage: hourly }], 1);
+    expect(merged[0]?.usage).toMatchObject({
+      cache_creation_input_tokens: 13,
+      cache_creation: { ephemeral_5m_input_tokens: 3, ephemeral_1h_input_tokens: 10 },
+    });
+    for (const unknown of [{ ...base, cache_creation_input_tokens: 3 }, { ...mixed, cache_creation_input_tokens: 5 }]) {
+      const total = sumClaudeUsage([mixed, unknown]);
+      expect(total.cache_creation_input_tokens).toBe(7 + unknown.cache_creation_input_tokens);
+      expect(total.cache_creation).toBeUndefined();
+    }
+  });
+
   it("keeps requests within the bound as they are", () => {
     const requests = [request(1), request(2)];
     expect(coalesceUsageRequests(requests, 2)).toBe(requests);
