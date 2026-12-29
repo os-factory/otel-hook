@@ -200,6 +200,7 @@ export const assertClaudeTokens = async (input) => {
         merged: run.length,
         model: models.length === 1 ? models[0] : run[run.length - 1].model,
         usage: canonical(sumUsage(run.map((request) => request.usage))),
+        oneHour: run.reduce((sum, request) => sum + request.usage.cache_creation.ephemeral_1h_input_tokens, 0),
         windowStart: Math.min(...run.map((request) => request.receivedAtMillis)),
         windowEnd: Math.max(...run.map((request) => request.finishedAtMillis ?? request.receivedAtMillis)),
         firstByte: Math.min(...run.map((request) => request.firstByteAtMillis ?? request.receivedAtMillis)),
@@ -239,6 +240,10 @@ export const assertClaudeTokens = async (input) => {
     const actual = fromSpan(attributes);
     if (!sameCanonical(actual, entry.usage)) {
       fail(`${label}: usage ${show(actual)}, the mock served ${show(entry.usage)}`);
+    }
+    const hourly = attributes["otelhook.usage.cache_creation.ephemeral_1h.input_tokens"];
+    if (hourly !== entry.oneHour) {
+      fail(`${label}: 1-hour cache writes ${show(hourly)}, the mock served ${show(entry.oneHour)}`);
     }
     for (const key of ["gen_ai.request.model", "gen_ai.response.model"]) {
       if (attributes[key] !== entry.model) {

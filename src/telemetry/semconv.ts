@@ -28,12 +28,12 @@ import {
   ATTR_OTELHOOK_TARGET_SOURCE,
   ATTR_OTELHOOK_TARGET_WORKSPACE_ID,
   ATTR_OTELHOOK_TARGET_WORKTREE_KIND,
-  ATTR_OTELHOOK_USAGE_PARTIAL,
   ATTR_VCS_REF_HEAD_NAME,
 } from "./attribute-names.js";
 import {
   exportIdentityAttributes,
   generationOwnerAttributes,
+  generationUsageDetails,
   profileAttributes,
   targetAttributes,
   usageTemporalityAttributes,
@@ -615,9 +615,7 @@ const buildLifecycleSpan = (
         ...(end === undefined ? {} : generationOwnerAttributes(end)),
         ...(end?.outcome === undefined ? {} : { [ATTR_OTELHOOK_OUTCOME]: end.outcome }),
         ...usageAttributes(end?.usage, false),
-        ...(end?.usage === undefined || end.usagePartial === undefined
-          ? {}
-          : { [ATTR_OTELHOOK_USAGE_PARTIAL]: end.usagePartial }),
+        ...generationUsageDetails(end),
       };
       status = outcomeStatus(end?.outcome);
       break;

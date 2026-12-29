@@ -89,6 +89,8 @@ export const ATTR_FACTORY_ATTEMPT_ID = "factory.attempt.id";
 export const ATTR_OTELHOOK_USAGE_TEMPORALITY = "otelhook.usage.temporality";
 /** True when a generation's usage covers only part of it; see `generation.end.usagePartial`. */
 export const ATTR_OTELHOOK_USAGE_PARTIAL = "otelhook.usage.partial";
+/** One-hour subset of gen_ai.usage.cache_creation.input_tokens. */
+export const ATTR_OTELHOOK_CACHE_CREATION_1H_INPUT_TOKENS = "otelhook.usage.cache_creation.ephemeral_1h.input_tokens";
 
 /** Hook-derived metric instruments (issue #69). */
 export const METRIC_TOKEN_USAGE = "gen_ai.client.token.usage";

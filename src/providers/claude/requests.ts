@@ -1,4 +1,5 @@
 import type { ClaudeUsage, ClaudeUsageRequest } from "./schema.js";
+import { cacheCreation1hOf } from "./usage.js";
 
 /**
  * One path-bearing tool call of a model request, read from the transcript.
@@ -50,27 +51,39 @@ const cacheCreationOf = (usage: ClaudeUsage): number =>
 /**
  * Sum per-request usage into one total.
  *
- * Only the four counters are summed. The TTL split and `iterations[]` are
- * breakdowns of one request's counters (docs/claude-code-usage-contract.md,
- * findings 3 and 4); carrying them across requests would add nothing a consumer
- * reads, and the adapter would only audit them against the sums.
+ * Preserve the 1-hour subset only if every cache write can be priced.
+ * A missing split on a request with no writes cannot affect that sum.
  */
 export const sumClaudeUsage = (usages: readonly ClaudeUsage[]): ClaudeUsage => {
   let input = 0;
   let output = 0;
   let cacheRead = 0;
   let cacheCreation = 0;
+  let oneHour = 0;
+  let complete = true;
+  let reported = false;
   for (const usage of usages) {
     input += usage.input_tokens;
     output += usage.output_tokens;
     cacheRead += usage.cache_read_input_tokens ?? 0;
-    cacheCreation += cacheCreationOf(usage);
+    const writes = cacheCreationOf(usage);
+    cacheCreation += writes;
+    const hourly = cacheCreation1hOf(usage, writes);
+    if (hourly !== undefined) {
+      oneHour += hourly;
+      reported = true;
+    } else if (writes > 0) {
+      complete = false;
+    }
   }
   return {
     input_tokens: input,
     output_tokens: output,
     cache_read_input_tokens: cacheRead,
     cache_creation_input_tokens: cacheCreation,
+    ...(complete && reported
+      ? { cache_creation: { ephemeral_5m_input_tokens: cacheCreation - oneHour, ephemeral_1h_input_tokens: oneHour } }
+      : {}),
   };
 };
 

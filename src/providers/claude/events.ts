@@ -10,7 +10,7 @@ import { extractClaudeAssistantText } from "./stop-content.js";
 import { sessionCwdHint } from "../../model/target.js";
 import { claudeTargetHint } from "./target.js";
 import { inferToolKind } from "./tool-kind.js";
-import { extractClaudeUsage, normalizeClaudeUsage } from "./usage.js";
+import { cacheCreation1hOf, extractClaudeUsage, normalizeClaudeUsage } from "./usage.js";
 
 /**
  * Claude Code hooks never report a model identifier on the events this
@@ -190,7 +190,15 @@ export const parseClaudeCode = (
   /** Usage plus the attacher's statement of whether it covers the whole turn. */
   const withPartialUsage = (usage: ClaudeUsage | undefined, partial: boolean | undefined) => {
     const applied = withUsage(usage);
-    return applied.usage === undefined || partial === undefined ? applied : { ...applied, usagePartial: partial };
+    if (usage === undefined || applied.usage === undefined) {
+      return applied;
+    }
+    const hourly = cacheCreation1hOf(usage, applied.usage.cacheCreationInputTokens);
+    return {
+      ...applied,
+      ...(partial === undefined ? {} : { usagePartial: partial }),
+      ...(hourly === undefined ? {} : { cacheCreation1hInputTokens: hourly }),
+    };
   };
 
   /**

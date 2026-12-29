@@ -173,6 +173,10 @@ provider reported, and a `cumulative` value is a running total that must never b
 summed. Generation spans carry `otelhook.generation.id`, the provider's own id for
 the unit (see [usage semantics](usage-semantics.md#usage-keys-per-provider)).
 
+On Claude Code generations, `otelhook.usage.cache_creation.ephemeral_1h.input_tokens`
+is the optional [1-hour subset](claude-code-usage-contract.md#finding-3-cache_creation-sub-buckets-are-a-ttl-split-never-an-addition)
+of `gen_ai.usage.cache_creation.input_tokens`.
+
 Event framing:
 
 | Attribute | Meaning |
